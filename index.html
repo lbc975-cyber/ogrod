@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mój ogród</title>
+<meta name="description" content="Rośliny, prace i dziennik ogrodu">
+<meta name="theme-color" content="#24483a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="ikony/ikona-192.png">
+<link rel="stylesheet" href="styl.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#/dzis" id="brand">Mój ogród</a>
+  <nav aria-label="Główne">
+    <a href="#/dzis" data-nav="dzis"><svg viewBox="0 0 24 24"><path d="M5 12l5 5L19 7"/></svg>Prace</a>
+    <a href="#/rosliny" data-nav="rosliny"><svg viewBox="0 0 24 24"><path d="M12 21v-9M12 14c-5 0-7-3-7-7 5 0 7 3 7 7zM12 11c0-4 2-7 7-7 0 5-3 7-7 7z"/></svg>Rośliny</a>
+    <a href="#/dziennik" data-nav="dziennik"><svg viewBox="0 0 24 24"><path d="M4 8h4l2-3h4l2 3h4v11H4zM12 10a3.2 3.2 0 100 6.4 3.2 3.2 0 000-6.4z"/></svg>Dziennik</a>
+    <a href="#/filmy" data-nav="filmy"><svg viewBox="0 0 24 24"><path d="M3 6h18v12H3zM10 9.5v5l4.5-2.5z"/></svg>Filmy</a>
+  </nav>
+  <a class="gear" href="#/ustawienia" data-nav="ustawienia">Kopia i ustawienia</a>
+</header>
+<main id="view" tabindex="-1"></main>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="katalog.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
