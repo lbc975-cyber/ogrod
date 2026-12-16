@@ -59,13 +59,23 @@ button, .btn { font: inherit; font-weight: 600; min-height: 46px; padding: 9px 1
 
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(155px, 1fr)); gap: 14px; }
 .plant { background: var(--card); border-radius: 16px; overflow: hidden; color: var(--ink); text-decoration: none; display: flex; flex-direction: column; }
-.plant .pic { aspect-ratio: 1; }
-.plant div:last-child { padding: 10px 13px 14px; overflow-wrap: anywhere; }
+.plant .pic { aspect-ratio: 4/5; }
+.plant > div:last-child { padding: 10px 13px 14px; overflow-wrap: anywhere; }
 .pic { background: var(--well); overflow: hidden; display: grid; place-items: center; }
 .pic img { width: 100%; height: 100%; object-fit: cover; }
 .pic svg { width: 78%; height: 78%; }
+/* Rycina jako arkusz papieru, --x i --y (od -1 do 1) ustawia wskaźnik */
+.scene { perspective: 750px; }
+.sheet { position: relative; height: 88%; aspect-ratio: 3/4; max-width: 88%; padding: 6px; background: #f3ead2; border-radius: 5px; transform: rotateY(calc(var(--x, 0) * 13deg)) rotateX(calc(var(--y, 0) * -13deg)); transition: transform .35s ease-out, box-shadow .35s; box-shadow: calc(var(--x, 0) * -10px) calc(7px + var(--y, 0) * -7px) 18px -6px #0009, 0 1px 2px #0005; }
+.sheet img { object-position: top; border-radius: 2px; }
+.sheet::after { content: ""; position: absolute; inset: 0; border-radius: 5px; opacity: 0; transition: opacity .3s; background: radial-gradient(circle at calc(50% + var(--x, 0) * 50%) calc(50% + var(--y, 0) * 50%), #fff6, transparent 58%); }
+.move .sheet { transition-duration: .08s; }
+.move .sheet::after { opacity: 1; }
+summary { cursor: pointer; font-weight: 700; font-size: 1.2rem; }
+details ul { margin: 0; padding-left: 20px; font-size: .92rem; }
 .hero { display: grid; gap: 18px; }
 .hero .pic { border-radius: 16px; aspect-ratio: 4/3; max-height: 420px; width: 100%; }
+.hero .scene { aspect-ratio: auto; height: min(420px, 100vw); grid-template-rows: minmax(0, 1fr); }
 .facts { display: grid; grid-template-columns: auto 1fr; gap: 5px 18px; margin: 0; }
 .facts dt { color: var(--soft); } .facts dd { margin: 0; overflow-wrap: anywhere; }
 .months { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; text-align: center; font-size: .78rem; color: var(--soft); }
@@ -121,4 +131,4 @@ legend { font-weight: 600; font-size: .95rem; padding: 0 0 6px; }
   .year button { font-size: .95rem; min-height: 190px; }
   #toast { bottom: 24px; }
 }
-@media (prefers-reduced-motion: reduce) { #toast { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #toast { transition: none; } .sheet { transform: none; transition: none; } }

@@ -84,7 +84,10 @@ function art(group, color) {
   };
   return `<svg viewBox="0 0 100 100" aria-hidden="true">${(A[group] || A.bylina)()}</svg>`;
 }
-const picture = p => `<div class="pic">${p.photo ? `<img data-photo="${esc(p.photo)}" alt="${esc(p.name)}">` : art(species(p.species)?.art || p.group, p.color)}</div>`;
+const engraving = id => typeof RYCINY === 'object' && Object.hasOwn(RYCINY, id) ? RYCINY[id] : null;
+const picture = p => p.photo ? `<div class="pic"><img data-photo="${esc(p.photo)}" alt="${esc(p.name)}"></div>`
+  : engraving(p.species) ? `<div class="pic scene"><div class="sheet"><img src="ryciny/${p.species}.jpg" alt="Rycina: ${esc(species(p.species)?.name)}" loading="lazy"></div></div>`
+  : `<div class="pic">${art(species(p.species)?.art || p.group, p.color)}</div>`;
 
 // ---------- prace ----------
 // Praca zwykła ma jeden klucz na rok, powtarzalna osobny na każdy miesiąc.
@@ -200,7 +203,8 @@ function vSettings() {
   <p class="soft">Wczytanie kopii dołącza dane do obecnych. Jeśli coś zmieniło się w obu miejscach, zostaje nowsza wersja.</p></div></section><section>
   <form class="card" data-form="config"><h2>Nazwa ogrodu</h2><label class="f">Nazwa widoczna u góry<input name="title" maxlength="40" required value="${esc(config().title)}"></label><div><button>Zapisz nazwę</button></div></form>
   ${installEvt ? '<div class="card"><h2>Instalacja</h2><p>Dodaj aplikację do ekranu głównego, żeby otwierać ją jednym dotknięciem.</p><div><button class="main" data-act="install">Zainstaluj</button></div></div>' : ''}
-  ${demo ? '<div class="card"><h2>Przykładowy ogród</h2><p>Usunie tylko rośliny dodane jako przykład.</p><div><button class="danger" data-act="undemo">Usuń przykładowe rośliny</button></div></div>' : ''}</section></div>`;
+  ${demo ? '<div class="card"><h2>Przykładowy ogród</h2><p>Usunie tylko rośliny dodane jako przykład.</p><div><button class="danger" data-act="undemo">Usuń przykładowe rośliny</button></div></div>' : ''}
+  <details class="card"><summary>Źródła rycin</summary><p class="soft">Ryciny są w domenie publicznej lub bez znanych ograniczeń i pochodzą z Wikimedia Commons. Niektóre przedstawiają blisko spokrewniony gatunek.</p><ul>${typeof RYCINY === 'object' ? Object.entries(RYCINY).map(([id, [who, year, url]]) => `<li><a href="${esc(url)}" target="_blank" rel="noopener">${esc(species(id)?.name)}</a>: ${esc([who, year].filter(Boolean).join(', ') || 'autor nieopisany w źródle')}</li>`).join('') : ''}</ul></details></section></div>`;
 }
 
 function render(focus) {
@@ -361,6 +365,17 @@ document.addEventListener('change', async e => {
   }
 });
 document.addEventListener('input', e => { if (e.target.id === 'q') { filter = e.target.value; $('#grid').innerHTML = plantGrid(); hydrate($('#grid')); } });
+// Przechylanie arkusza z ryciną za myszą lub palcem.
+let tilted = null;
+function flatten() { if (tilted) { tilted.classList.remove('move'); tilted.style.removeProperty('--x'); tilted.style.removeProperty('--y'); tilted = null; } }
+function tilt(e) {
+  const s = e.target.closest?.('.scene'); if (s !== tilted) flatten(); if (!s) return;
+  const r = s.getBoundingClientRect(), k = v => Math.max(-1, Math.min(1, v * 2 - 1)).toFixed(3);
+  s.style.setProperty('--x', k((e.clientX - r.left) / r.width)); s.style.setProperty('--y', k((e.clientY - r.top) / r.height)); s.classList.add('move'); tilted = s;
+}
+document.addEventListener('pointermove', tilt, { passive: true }); document.addEventListener('pointerdown', tilt, { passive: true });
+document.addEventListener('pointercancel', flatten); document.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') flatten(); });
+document.documentElement.addEventListener('pointerleave', flatten);
 addEventListener('hashchange', () => { if (dlg.open) dlg.close(); render(true); });
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (location.hash === '#/ustawienia') render(); });
 
