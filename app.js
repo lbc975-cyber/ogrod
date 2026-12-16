@@ -104,6 +104,15 @@ function tasksFor(m, year) {
 const isDone = k => { const i = items.get(k); return !!i && !i.deleted; };
 const taskRow = t => `<li><label><input type="checkbox" data-done="${esc(t.key)}" ${isDone(t.key) ? 'checked' : ''}><span class="${isDone(t.key) ? 'done' : ''}">${t.who ? `<strong>${esc(t.who)}</strong>` : ''}${esc(t.text)}</span></label>${t.own ? `<button class="x" data-act="del" data-id="${esc(t.own)}" data-what="tę pracę">Usuń</button>` : ''}</li>`;
 
+// ---------- przykłady i galeria ----------
+const DEMO = [['ciemiernik', 'Ciemiernik biały', 'Pod lilakiem'], ['tulipan', 'Tulipan Queen of Night', 'Rabata przy tarasie', '#5a2347'], ['czosnek', 'Czosnek Purple Sensation', 'Rabata przy tarasie'], ['piwonia', 'Piwonia Sarah Bernhardt', 'Rabata przy tarasie'], ['szalwia', 'Szałwia Caradonna', 'Rabata przy tarasie'], ['roza-rabatowa', 'Róża Leonardo da Vinci', 'Przy wejściu'], ['lawenda', 'Lawenda Hidcote', 'Przy wejściu'], ['hortensja-bukietowa', 'Hortensja Limelight', 'Pod płotem', '#cfdca0'], ['jezowka', 'Jeżówka Magnus', 'Rabata przy tarasie'], ['rozplenica', 'Rozplenica Hameln', 'Pod płotem'],
+  ['hortensja-ogrodowa', 'Hortensja Endless Summer', 'Przy wejściu'], ['lilak', 'Lilak Madame Lemoine', 'W rogu ogrodu', '#f1eee2'], ['magnolia', 'Magnolia Susan', 'Przed domem', '#b5467f'], ['klon-palmowy', 'Klon palmowy Bloodgood', 'Przed domem'], ['rozanecznik', 'Różanecznik Roseum Elegans', 'W półcieniu'], ['wrzos', 'Wrzos Dark Beauty', 'Przed domem', '#b02a5b'], ['powojnik-pozny', 'Powojnik Jackmanii', 'Na pergoli'], ['kocimietka', 'Kocimiętka Walker’s Low', 'Rabata przy tarasie'], ['funkia', 'Funkia Halcyon', 'W półcieniu'], ['zurawka', 'Żurawka Palace Purple', 'W półcieniu'], ['floks', 'Floks David', 'Pod płotem', '#f3f1ea'], ['liliowiec', 'Liliowiec Stella de Oro', 'Pod płotem', '#f0b92e'], ['rozchodnik', 'Rozchodnik Herbstfreude', 'Rabata przy tarasie'], ['aster', 'Aster Purple Dome', 'Pod płotem'], ['trzcinnik', 'Trzcinnik Karl Foerster', 'Pod płotem'], ['narcyz', 'Narcyz Tête-à-Tête', 'Pod lilakiem'], ['krokus', 'Krokus Pickwick', 'Na trawniku'], ['dalia', 'Dalia Bishop of Llandaff', 'Rabata przy tarasie', '#d0282f']];
+const demoLeft = () => { const have = new Set(plants().map(p => p.name)); return DEMO.filter(d => !have.has(d[1])); };
+function gallery(cls) {
+  const have = new Set(plants().map(p => p.species)), c = CATALOG.filter(x => engraving(x.id) && !have.has(x.id));
+  return c.length ? `<section><h2>Dodaj z rycin</h2><p class="soft">Dotknij ryciny, aby od razu dodać roślinę do ogrodu. Odmianę i miejsce dopiszesz później.</p><div class="${cls}">${c.map(x => `<button data-act="quick" data-id="${x.id}" aria-label="Dodaj: ${esc(x.name)}">${picture({ species: x.id })}<span>${esc(x.name)}</span></button>`).join('')}</div></section>` : '';
+}
+
 // ---------- widoki ----------
 let month = new Date().getMonth() + 1;
 const yearOf = m => { const d = new Date(); return d.getFullYear() + (m < d.getMonth() + 1 ? 1 : 0); };
@@ -120,7 +129,7 @@ function vToday() {
   return `<div class="head"><div><h1>Prace w ${ML[month]}</h1><p class="soft">${y}${ps.length ? ` · ${left ? `${left} ${plural(left, 'praca', 'prace', 'prac')} do zrobienia` : ts.length ? 'wszystko zrobione przy roślinach' : 'rośliny odpoczywają'}` : ''}</p></div>
     <button data-act="task">Dodaj własną pracę</button></div>
   <section><div class="year" role="group" aria-label="Wybierz miesiąc">${strip}</div><p class="soft">Każdy płatek to roślina, która kwitnie w danym miesiącu. Dotknij miesiąca, aby zobaczyć prace.</p></section>
-  ${ps.length ? '' : empty('Zacznij od swoich roślin', 'Dodaj rośliny, które rosną w ogrodzie, a tutaj pojawią się prace właśnie dla nich. Możesz też najpierw obejrzeć przykładowy ogród.', '<button class="main" data-act="plant">Dodaj roślinę</button><button data-act="demo">Pokaż przykład</button>')}
+  ${ps.length ? '' : empty('Zacznij od swoich roślin', 'Dodaj rośliny, które rosną w ogrodzie, a tutaj pojawią się prace właśnie dla nich. Możesz też najpierw obejrzeć przykładowy ogród.', '<button class="main" data-act="plant">Dodaj roślinę</button><button data-act="demo">Pokaż przykład</button>') + gallery('strip')}
   ${ps.length ? `<section><h2>${b.length ? (month === now ? 'Teraz kwitnie' : `Kwitnie w ${ML[month]}`) : 'W Twoim ogrodzie'}</h2><div class="strip">${(b.length ? b : ps).map(p => `<a href="#/roslina/${esc(p.id)}">${picture(p)}<span>${esc(p.name)}</span></a>`).join('')}</div></section>` : ''}
   <div class="cols"><section><h2>Przy Twoich roślinach</h2>${ts.length ? `<ul class="tasks">${ts.map(taskRow).join('')}</ul>` : `<p class="soft">${ps.length ? 'W tym miesiącu Twoje rośliny niczego nie potrzebują.' : 'Nie masz jeszcze żadnych roślin.'}</p>`}</section>
   <section><h2>W całym ogrodzie</h2><ul class="tasks">${gen.map(taskRow).join('')}</ul></section></div>`;
@@ -134,7 +143,8 @@ function vPlants() {
   const ps = plants();
   return `<div class="head"><div><h1>Rośliny</h1><p class="soft">${ps.length} ${plural(ps.length, 'roślina', 'rośliny', 'roślin')} w ogrodzie</p></div><button class="main" data-act="plant">Dodaj roślinę</button></div>
   ${ps.length ? `<input type="search" id="q" placeholder="Szukaj po nazwie lub miejscu" aria-label="Szukaj roślin" value="${esc(filter)}"><div class="grid" id="grid">${plantGrid()}</div>`
-    : empty('Jeszcze pusto', 'Wybierz gatunek z listy, a wymagania, kwitnienie i prace uzupełnią się same.', '<button class="main" data-act="plant">Dodaj pierwszą roślinę</button><button data-act="demo">Pokaż przykład</button>')}`;
+    : empty('Jeszcze pusto', 'Wybierz gatunek z listy, a wymagania, kwitnienie i prace uzupełnią się same.', '<button class="main" data-act="plant">Dodaj pierwszą roślinę</button><button data-act="demo">Pokaż przykład</button>')}
+  ${gallery('gallery')}`;
 }
 
 function vPlant(id) {
@@ -203,7 +213,7 @@ function vSettings() {
   <p class="soft">Wczytanie kopii dołącza dane do obecnych. Jeśli coś zmieniło się w obu miejscach, zostaje nowsza wersja.</p></div></section><section>
   <form class="card" data-form="config"><h2>Nazwa ogrodu</h2><label class="f">Nazwa widoczna u góry<input name="title" maxlength="40" required value="${esc(config().title)}"></label><div><button>Zapisz nazwę</button></div></form>
   ${installEvt ? '<div class="card"><h2>Instalacja</h2><p>Dodaj aplikację do ekranu głównego, żeby otwierać ją jednym dotknięciem.</p><div><button class="main" data-act="install">Zainstaluj</button></div></div>' : ''}
-  ${demo ? '<div class="card"><h2>Przykładowy ogród</h2><p>Usunie tylko rośliny dodane jako przykład.</p><div><button class="danger" data-act="undemo">Usuń przykładowe rośliny</button></div></div>' : ''}
+  ${demo ? `<div class="card"><h2>Przykładowy ogród</h2><p>Usunięcie obejmie tylko rośliny dodane jako przykład.</p><div class="row">${demoLeft().length ? '<button data-act="demo">Dołóż przykłady</button>' : ''}<button class="danger" data-act="undemo">Usuń przykładowe rośliny</button></div></div>` : ''}
   <details class="card"><summary>Źródła rycin</summary><p class="soft">Ryciny są w domenie publicznej lub bez znanych ograniczeń i pochodzą z Wikimedia Commons. Niektóre przedstawiają blisko spokrewniony gatunek.</p><ul>${typeof RYCINY === 'object' ? Object.entries(RYCINY).map(([id, [who, year, url]]) => `<li><a href="${esc(url)}" target="_blank" rel="noopener">${esc(species(id)?.name)}</a>: ${esc([who, year].filter(Boolean).join(', ') || 'autor nieopisany w źródle')}</li>`).join('') : ''}</ul></details></section></div>`;
 }
 
@@ -332,12 +342,12 @@ async function importAll(file) {
 
 // ---------- zdarzenia ----------
 async function demo() {
-  const D = [['ciemiernik', 'Ciemiernik biały', 'Pod lilakiem'], ['tulipan', 'Tulipan Queen of Night', 'Rabata przy tarasie', '#5a2347'], ['czosnek', 'Czosnek Purple Sensation', 'Rabata przy tarasie'], ['piwonia', 'Piwonia Sarah Bernhardt', 'Rabata przy tarasie'], ['szalwia', 'Szałwia Caradonna', 'Rabata przy tarasie'], ['roza-rabatowa', 'Róża Leonardo da Vinci', 'Przy wejściu'], ['lawenda', 'Lawenda Hidcote', 'Przy wejściu'], ['hortensja-bukietowa', 'Hortensja Limelight', 'Pod płotem', '#cfdca0'], ['jezowka', 'Jeżówka Magnus', 'Rabata przy tarasie'], ['rozplenica', 'Rozplenica Hameln', 'Pod płotem']];
-  for (const [sid, name, place, color] of D) { const s = species(sid); await save({ id: uid(), type: 'plant', demo: true, species: sid, name, place, group: s.group, color: color || s.color, bloom: s.bloom }); }
+  for (const [sid, name, place, color] of demoLeft()) { const s = species(sid); await save({ id: uid(), type: 'plant', demo: true, species: sid, name, place, group: s.group, color: color || s.color, bloom: s.bloom }); }
   toast('Dodano przykładowe rośliny. Usuniesz je w ustawieniach.');
 }
 const ACT = {
   plant: d => plantForm(d.id), entry: d => entryForm(d.id, d.plant), film: d => filmForm(d.id, d.plant), task: d => taskForm(d.plant), close: () => dlg.close(),
+  quick: async d => { const s = species(d.id); await save({ id: uid(), type: 'plant', species: s.id, name: s.name, place: '', group: s.group, color: s.color, bloom: s.bloom }); if (location.hash === '#/rosliny') render(); else location.hash = '#/rosliny'; toast(`Dodano: ${s.name}`); navigator.storage?.persist?.(); },
   month: d => { month = +d.m; render(); $(`[data-m="${month}"]`).focus(); }, demo: async () => { await demo(); render(); },
   undemo: async () => { for (const i of [...items.values()].filter(i => i.demo && !i.deleted)) await remove(i.id); render(); toast('Usunięto przykładowe rośliny'); },
   del: d => open(`<h2>Usunąć ${esc(d.what)}?</h2><p>Tego nie da się cofnąć.</p><br><div class="row"><button class="main" data-act="delyes" data-id="${esc(d.id)}">Usuń</button><button data-act="close">Anuluj</button></div>`),
