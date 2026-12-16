@@ -121,9 +121,9 @@ function vToday() {
     <button data-act="task">Dodaj własną pracę</button></div>
   <section><div class="year" role="group" aria-label="Wybierz miesiąc">${strip}</div><p class="soft">Każdy płatek to roślina, która kwitnie w danym miesiącu. Dotknij miesiąca, aby zobaczyć prace.</p></section>
   ${ps.length ? '' : empty('Zacznij od swoich roślin', 'Dodaj rośliny, które rosną w ogrodzie, a tutaj pojawią się prace właśnie dla nich. Możesz też najpierw obejrzeć przykładowy ogród.', '<button class="main" data-act="plant">Dodaj roślinę</button><button data-act="demo">Pokaż przykład</button>')}
+  ${ps.length ? `<section><h2>${b.length ? (month === now ? 'Teraz kwitnie' : `Kwitnie w ${ML[month]}`) : 'W Twoim ogrodzie'}</h2><div class="strip">${(b.length ? b : ps).map(p => `<a href="#/roslina/${esc(p.id)}">${picture(p)}<span>${esc(p.name)}</span></a>`).join('')}</div></section>` : ''}
   <div class="cols"><section><h2>Przy Twoich roślinach</h2>${ts.length ? `<ul class="tasks">${ts.map(taskRow).join('')}</ul>` : `<p class="soft">${ps.length ? 'W tym miesiącu Twoje rośliny niczego nie potrzebują.' : 'Nie masz jeszcze żadnych roślin.'}</p>`}</section>
-  <section><h2>W całym ogrodzie</h2><ul class="tasks">${gen.map(taskRow).join('')}</ul>
-  ${b.length ? `<h2>Teraz kwitnie</h2><p>${b.map(p => `<a href="#/roslina/${esc(p.id)}">${esc(p.name)}</a>`).join(', ')}</p>`.replace('Teraz kwitnie', month === now ? 'Teraz kwitnie' : `Kwitnie w ${ML[month]}`) : ''}</section></div>`;
+  <section><h2>W całym ogrodzie</h2><ul class="tasks">${gen.map(taskRow).join('')}</ul></section></div>`;
 }
 
 let filter = '';
@@ -386,5 +386,7 @@ addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = 
   if (shared) history.replaceState(null, '', location.pathname + '#/filmy');
   render();
   if (shared) { const v = videoId(shared); filmForm('', '', v ? 'https://youtu.be/' + v : '', v && !videoId(q.get('title') || '') ? q.get('title') || '' : ''); if (!v) toast('W udostępnionej treści nie ma linku do filmu'); }
+  // Po pobraniu nowej wersji odśwież stronę sam, ale nie przerywaj wypełniania formularza.
+  if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange', () => dlg.open ? dlg.addEventListener('close', () => setTimeout(() => location.reload(), 1500), { once: true }) : location.reload(), { once: true });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(console.error);
 })();
