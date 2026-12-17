@@ -222,6 +222,29 @@ function planting(id) {
     ${facts([['Rodzaj ziemi', soil], ['Wysokość', high && high + ' cm']])}${note ? `<p>${note}</p>` : ''}<p class="soft">Wartości orientacyjne dla gatunku. Odmiany się różnią, więc sprawdź też etykietę.</p></section>`;
 }
 
+// Asystent „Zdrowie”: najpierw chora część rośliny, potem pasujące objawy.
+let part = '';
+const signsFor = (k, p, s) => PARTS[k][1].filter(x => p.group === 'trawnik' ? ['susza', 'przelanie', 'zbita', 'rdza'].includes(x) : (!PROBLEMS[x][3] || PROBLEMS[x][3].includes(p.species)) && (x !== 'niekwitnie' || !s || s.bloom.length));
+function assistant(p, s) {
+  const chip = k => !signsFor(k, p, s).length ? '' : `<button class="part" data-act="part" data-k="${k}" aria-pressed="${part === k}">${PARTS[k][0]}</button>`, on = k => part === k || part === 'cala' ? 'on' : '';
+  const leaf = (x, y, r) => `<path d="M0 0C10-15 32-18 46-4 32 10 12 12 0 0z" transform="translate(${x} ${y}) rotate(${r})"/>`;
+  const flower = (x, y, k) => `<g transform="translate(${x} ${y}) scale(${k})">${[0, 72, 144, 216, 288].map(r => `<ellipse cy="-13" rx="9" ry="13" transform="rotate(${r})"/>`).join('')}<circle r="7" fill="#f6cf5f"/></g>`;
+  const list = part && signsFor(part, p, s);
+  return `<section class="doc"><p class="say">Co na roślinie wygląda źle? Wskaż część na rysunku lub wybierz z listy.</p>
+    <div class="body"><div>${['kwiaty', 'liscie', 'lodygi', 'cala'].map(chip).join('')}</div>
+    <svg viewBox="0 0 150 300" class="${part ? 'picked' : ''}" aria-hidden="true">
+      <g data-act="part" data-k="lodygi" class="${on('lodygi')}" fill="none" stroke="#4d9a68" stroke-width="7" stroke-linecap="round"><path d="M75 196C73 150 78 110 74 52M75 150C62 128 48 112 38 96M76 128C90 112 102 100 112 82"/></g>
+      <g data-act="part" data-k="liscie" class="${on('liscie')}" fill="#6dbb84">${leaf(75, 172, -18)}${leaf(74, 160, 198)}${leaf(76, 108, 12)}${leaf(74, 92, 170)}</g>
+      <g data-act="part" data-k="kwiaty" class="${on('kwiaty')}" fill="#ee8fa6">${flower(74, 40, 1.15)}${flower(34, 88, .8)}${flower(116, 74, .85)}</g>
+      <path d="M28 196h94l-11 96H39z" fill="#dd8d66"/>
+      <g data-act="part" data-k="ziemia" class="${on('ziemia')}" fill="#6b4c3b"><path d="M36 204h78l-9 80H45z"/></g>
+      <g data-act="part" data-k="korzenie" class="${on('korzenie')}" fill="none" stroke="#f1d9b8" stroke-width="4" stroke-linecap="round"><path stroke="#0000" stroke-width="26" d="M75 206v62"/><path d="M75 200v70M75 216c-10 6-18 14-20 30M75 222c11 6 17 15 19 32M75 242c-5 6-8 12-9 24M75 246c5 5 8 10 9 18"/></g>
+      <g data-act="part" data-k="szkodniki" class="${on('szkodniki')}"><circle cx="112" cy="176" r="17" fill="#0000"/><ellipse cx="112" cy="176" rx="9" ry="7" fill="#8a6a3a"/><path d="M112 169v14M120 172l5-4M121 178l6 1M104 172l-5-4M103 178l-6 1" stroke="#3c2723" stroke-width="2" stroke-linecap="round"/><circle cx="112" cy="168" r="3.500" fill="#3c2723"/></g>
+    </svg><div>${['szkodniki', 'ziemia', 'korzenie'].map(chip).join('')}</div></div>
+    ${list ? `<p class="say" id="odp">${list.length ? 'Który opis pasuje najlepiej?' : 'Nie mam tu typowych objawów dla tej rośliny. Wybierz inną część.'}</p><div class="signs">${list.map(k => `<button data-act="diag" data-id="${esc(p.id)}" data-k="${k}"><strong>${PROBLEMS[k][0]}</strong>${PROBLEMS[k][1]}</button>`).join('')}</div>` : ''}
+    <p class="soft">To podpowiedź na podstawie objawów, nie pewna diagnoza. Podobne objawy mogą mieć różne przyczyny.</p></section>`;
+}
+
 function vSpecies(id) {
   const s = species(id); if (!s) return [title('Odkrywaj'), empty('Nie ma takiego gatunku', 'Wróć do listy i wybierz inny.', '<a class="btn" href="#/odkrywaj">Wróć</a>')];
   const mine = plants().filter(p => p.species === id);
@@ -243,7 +266,7 @@ function vPlant(id) {
       ${s ? row('praca', 'Prace sezonowe', p.quiet ? 'Nie pokazuj ich na liście' : 'Pojawiają się na liście „Do zrobienia”', sw('quiet', p, !p.quiet, 'Pokazuj prace sezonowe')) : ''}</section>
       <section><div class="head"><h2 class="lead">${ico('kalendarz')}Kalendarz prac</h2><button class="small" data-act="task" data-plant="${esc(id)}">Dodaj pracę</button></div>${rows.length ? schedule(rows) : '<p class="soft">Dla tej rośliny nie ma gotowych prac. Dodaj własne.</p>'}</section>${planting(p.species)}`,
     zdrowie: () => bad ? `<section class="diag"><em class="sick">Rozpoznanie</em><h2>${bad[0]}</h2><p>${bad[1]}</p><h3>Co zrobić</h3><p>${bad[2]}</p><button data-act="diag" data-id="${esc(id)}" data-k="">Usuń rozpoznanie</button></section>`
-      : `<section><h2>Co widzisz na roślinie?</h2><p class="soft">To podpowiedź na podstawie objawów, nie pewna diagnoza. Podobne objawy mogą mieć różne przyczyny.</p><div class="signs">${Object.entries(PROBLEMS).filter(([, x]) => !x[3] || x[3].includes(p.species)).map(([k, x]) => `<button data-act="diag" data-id="${esc(id)}" data-k="${k}"><strong>${x[0]}</strong>${x[1]}</button>`).join('')}</div></section>`,
+      : assistant(p, s),
     dziennik: () => `<section><div class="head"><h2>Dziennik rośliny</h2><button class="small" data-act="entry" data-plant="${esc(id)}">Dodaj wpis</button></div>${compare(es)}${es.length ? [...es].reverse().map(entryCard).join('') : '<p class="soft">Zrób pierwsze zdjęcie. Za rok porównasz, jak roślina urosła.</p>'}</section>`,
     opis: () => `${facts([['Gatunek', s?.name], ['Rodzaj', GROUPS[p.group]], ['Miejsce', p.place], ['Posadzona', fmt(p.planted)], ['Skąd', p.source], ['Światło', s?.light], ['Woda', s && s.water + ' potrzeby'], ['Ziemia', PLANTING[p.species]?.[2]]])}${p.notes ? `<section class="card"><h2>Notatki</h2><p class="text">${esc(p.notes)}</p></section>` : ''}${bloomBar(p.bloom, p.color)}${channels(s ? s.name : p.name)}
       <section><div class="head"><h2>Zapisane filmy</h2><button class="small" data-act="film" data-plant="${esc(id)}">Dodaj film</button></div>${fs.length ? `<div class="films">${fs.map(filmCard).join('')}</div>` : '<p class="soft">Nie ma jeszcze filmów przypiętych do tej rośliny.</p>'}</section><div><button class="danger" data-act="del" data-id="${esc(id)}" data-what="roślinę „${esc(p.name)}”">Usuń roślinę</button></div>`,
@@ -458,11 +481,12 @@ async function demo() {
 const ACT = {
   plant: d => plantForm(d.id), entry: d => entryForm(d.id, d.plant), film: d => filmForm(d.id, d.plant), task: d => taskForm(d.plant), close: () => dlg.close(),
   quick: async d => { const s = species(d.id); await save({ id: uid(), type: 'plant', species: s.id, name: s.name, place: '', group: s.group, color: s.color, bloom: s.bloom }); if (location.hash === '#/odkrywaj') render(); else location.hash = '#/rosliny'; toast(`Dodano: ${s.name}`); navigator.storage?.persist?.(); },
-  when: d => { when = d.k; render(); $(`[data-k="${when}"]`).focus(); }, tab: d => { tab = d.k; render(); $(`[data-k="${tab}"]`).focus({ preventScroll: true }); },
+  when: d => { when = d.k; render(); $(`[data-k="${when}"]`).focus(); }, tab: d => { tab = d.k; part = ''; render(); $(`[data-k="${tab}"]`).focus({ preventScroll: true }); },
   add: () => open(`<div class="menu"><h2>Co dodać?</h2><button data-act="plant">${ico('ogrod')}Roślinę</button><button data-act="identify">${ico('skan')}Rozpoznaj roślinę ze zdjęcia</button><button data-act="entry">${ico('kalendarz')}Wpis do dziennika</button><button data-act="task">${ico('praca')}Własną pracę</button><button data-act="film">${ico('film')}Film z YouTube</button><button class="close" data-act="close">Anuluj</button></div>`),
   identify: identifyForm, calc: d => calcForm(d.id), noalert: () => { localStorage.setItem('alert', today()); render(); },
   waterall: async () => { for (const p of thirsty()) if (p.watered !== today()) await setWater(p, true); render(); toast('Podlane'); },
-  diag: async d => { await save({ ...items.get(d.id), sick: d.k }); render(); },
+  part: d => { part = part === d.k ? '' : d.k; render(); $('.part[data-k="' + d.k + '"]')?.focus({ preventScroll: true }); $('#odp')?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); },
+  diag: async d => { part = ''; await save({ ...items.get(d.id), sick: d.k }); render(); },
   town: async d => { const { city, lat, lon } = towns[d.k]; towns = []; await save({ ...config(), city, lat, lon }); render(); toast(`Pogoda: ${city}`); await weather(); },
   notown: async () => { const { city, lat, lon, ...c } = config(); await save(c); wx = null; localStorage.removeItem('pogoda'); render(); },
   lens: async () => { if (navigator.canShare?.({ files: [idFile] })) { try { await navigator.share({ files: [idFile] }); } catch (e) { if (e.name !== 'AbortError') throw e; } } else window.open('https://images.google.com/', '_blank', 'noopener'); },
@@ -509,7 +533,7 @@ function tilt(e) {
 document.addEventListener('pointermove', tilt, { passive: true }); document.addEventListener('pointerdown', tilt, { passive: true });
 document.addEventListener('pointercancel', flatten); document.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') flatten(); });
 document.documentElement.addEventListener('pointerleave', flatten);
-addEventListener('hashchange', () => { if (dlg.open) dlg.close(); filter = ''; tab = 'opieka'; render(true); });
+addEventListener('hashchange', () => { if (dlg.open) dlg.close(); filter = ''; tab = 'opieka'; part = ''; render(true); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && db && !dlg.open && !/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName)) { render(); weather(); } });
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (location.hash === '#/ustawienia') render(); });
 

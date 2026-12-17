@@ -257,6 +257,26 @@ const PROBLEMS = {
   cma: ['Ćma bukszpanowa', 'Oprzęd w środku krzewu, ogryzione liście, zielone gąsienice w paski.', 'Zbierz gąsienice i usuń oprzęd, zaglądając głęboko w krzew. Przy większej liczbie użyj preparatu przeznaczonego na gąsienice, zgodnie z etykietą, i sprawdź ponownie po tygodniu.', ['bukszpan']],
 };
 
+Object.assign(PROBLEMS, {
+  plesn: ['Szara pleśń', 'Kwiaty i pąki brązowieją, a w wilgotne dni pokrywa je szary, puszysty nalot.', 'Wytnij porażone kwiaty i pędy i wyrzuć je, nie na kompost. Podlewaj pod korzeń i przerzedź kępę, żeby szybciej obsychała.'],
+  niekwitnie: ['Nie kwitnie', 'Roślina jest zielona i wygląda zdrowo, ale nie ma kwiatów.', 'Najczęstsze przyczyny to cięcie w złym terminie, za mało słońca, za dużo nawozu azotowego, przemarznięte pąki albo zbyt głębokie posadzenie. Sprawdź kalendarz prac i kartę „Sadzenie” w zakładce „Opieka”. Młode rośliny czasem potrzebują kilku lat.'],
+  uwiad: ['Uwiąd powojnika', 'Całe pędy nagle więdną i czernieją, choć ziemia jest wilgotna.', 'Wytnij porażone pędy do zdrowej tkanki, nawet tuż przy ziemi, i wyrzuć je. Roślina często odbija z pąków pod ziemią, więc nie wykopuj jej od razu.', ['powojnik-pozny', 'powojnik-wczesny']],
+  rdza: ['Rdza', 'Żółte plamki na wierzchu liści, a od spodu pomarańczowe lub brązowe, pylące kropki.', 'Usuń i wyrzuć porażone liście, także opadłe. Nie mocz liści przy podlewaniu. Przy silnym porażeniu użyj środka dopuszczonego do tej rośliny, zgodnie z etykietą.'],
+  opuchlaki: ['Opuchlaki', 'Półokrągłe wycięcia na brzegach liści. Przy korzeniach mogą być białe, zgięte larwy.', 'Chrząszcze żerują nocą, więc zbieraj je wieczorem z latarką. Na larwy pomagają pożyteczne nicienie, podane do wilgotnej i ciepłej ziemi.'],
+  gnicie: ['Gnicie korzeni', 'Korzenie są brązowe i miękkie, a roślina więdnie mimo mokrej ziemi.', 'Wykop roślinę, wytnij zgniłe korzenie i posadź ją w świeżej, przepuszczalnej ziemi. W donicy sprawdź odpływ. Podlewaj dopiero, gdy ziemia lekko przeschnie.'],
+  zbita: ['Zbita ziemia', 'Po podlaniu woda długo stoi na powierzchni albo spływa na boki.', 'Spulchnij płytko ziemię wokół rośliny, nie uszkadzając korzeni. Dodaj kompostu i rozłóż ściółkę. Pod nowe rośliny przygotuj szerszy dołek.'],
+});
+// Części rośliny w asystencie „Zdrowie” i objawy, które przy nich widać.
+const PARTS = {
+  kwiaty: ['Kwiaty', ['plesn', 'niekwitnie', 'mszyce', 'mroz']],
+  liscie: ['Liście', ['susza', 'przelanie', 'chloroza', 'maczniak', 'plamistosc', 'rdza', 'slimaki', 'przedziorki', 'opuchlaki', 'cma']],
+  lodygi: ['Pędy', ['uwiad', 'mroz', 'mszyce', 'maczniak', 'cma', 'plesn']],
+  cala: ['Cała roślina', ['susza', 'przelanie', 'uwiad', 'gnicie', 'mroz', 'niekwitnie']],
+  szkodniki: ['Szkodniki', ['mszyce', 'slimaki', 'przedziorki', 'opuchlaki', 'cma']],
+  ziemia: ['Ziemia', ['przelanie', 'susza', 'zbita']],
+  korzenie: ['Korzenie', ['gnicie', 'opuchlaki']],
+};
+
 // Sadzenie: [odstęp od, do (cm), ziemia, docelowa wysokość w cm, uwaga]. Wartości orientacyjne, odmiany się różnią.
 const PLANTING = {
   'hortensja-bukietowa': [100, 150, 'żyzna, próchnicza, stale lekko wilgotna, lekko kwaśna', '150–250', 'Odmiany karłowe sadź co 50–90 cm.'],
