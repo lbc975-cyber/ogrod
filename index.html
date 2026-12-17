@@ -5,23 +5,26 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mój ogród</title>
 <meta name="description" content="Rośliny, prace i dziennik ogrodu">
-<meta name="theme-color" content="#24483a">
+<meta name="theme-color" content="#5fa97c">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="ikony/ikona-192.png">
 <link rel="stylesheet" href="styl.css">
 </head>
 <body>
 <header class="top">
-  <a class="brand" href="#/dzis" id="brand">Mój ogród</a>
+  <svg class="leaves" viewBox="0 0 300 240" preserveAspectRatio="xMaxYMin meet" aria-hidden="true"><path d="M300 225C250 170 215 110 190 0M262 178C268 130 285 95 300 80" stroke="#fff" stroke-opacity=".3" stroke-width="3" fill="none"/><g transform="translate(197 34) rotate(168) scale(1.35)"><path d="M0 0C18-30 62-38 100-8 66 20 24 22 0 0z" fill="#fff" fill-opacity=".2"/><path d="M0 0C34-8 66-10 100-8" stroke="#fff" stroke-opacity=".35" fill="none"/></g><g transform="translate(204 60) rotate(-22) scale(0.95)"><path d="M0 0C18-30 62-38 100-8 66 20 24 22 0 0z" fill="#fff" fill-opacity=".2"/><path d="M0 0C34-8 66-10 100-8" stroke="#fff" stroke-opacity=".35" fill="none"/></g><g transform="translate(221 104) rotate(190) scale(0.9)"><path d="M0 0C18-30 62-38 100-8 66 20 24 22 0 0z" fill="#fff" fill-opacity=".2"/><path d="M0 0C34-8 66-10 100-8" stroke="#fff" stroke-opacity=".35" fill="none"/></g><g transform="translate(232 126) rotate(8) scale(0.7)"><path d="M0 0C18-30 62-38 100-8 66 20 24 22 0 0z" fill="#fff" fill-opacity=".2"/><path d="M0 0C34-8 66-10 100-8" stroke="#fff" stroke-opacity=".35" fill="none"/></g><g transform="translate(250 160) rotate(205) scale(0.55)"><path d="M0 0C18-30 62-38 100-8 66 20 24 22 0 0z" fill="#fff" fill-opacity=".2"/><path d="M0 0C34-8 66-10 100-8" stroke="#fff" stroke-opacity=".35" fill="none"/></g><g transform="translate(268 140) rotate(-70) scale(0.5)"><path d="M0 0C18-30 62-38 100-8 66 20 24 22 0 0z" fill="#fff" fill-opacity=".2"/><path d="M0 0C34-8 66-10 100-8" stroke="#fff" stroke-opacity=".35" fill="none"/></g></svg>
+  <div class="bar"><div class="who"><a class="brand" href="#/dzis" id="brand">Mój ogród</a><a class="wx" href="#/ustawienia" id="wx"></a></div>
   <nav aria-label="Główne">
-    <a href="#/dzis" data-nav="dzis"><svg viewBox="0 0 24 24"><path d="M5 12l5 5L19 7"/></svg>Prace</a>
-    <a href="#/rosliny" data-nav="rosliny"><svg viewBox="0 0 24 24"><path d="M12 21v-9M12 14c-5 0-7-3-7-7 5 0 7 3 7 7zM12 11c0-4 2-7 7-7 0 5-3 7-7 7z"/></svg>Rośliny</a>
-    <a href="#/dziennik" data-nav="dziennik"><svg viewBox="0 0 24 24"><path d="M4 8h4l2-3h4l2 3h4v11H4zM12 10a3.2 3.2 0 100 6.4 3.2 3.2 0 000-6.4z"/></svg>Dziennik</a>
-    <a href="#/filmy" data-nav="filmy"><svg viewBox="0 0 24 24"><path d="M3 6h18v12H3zM10 9.5v5l4.5-2.5z"/></svg>Filmy</a>
+    <a href="#/dzis" data-nav="dzis"><svg viewBox="0 0 24 24"><path d="M12 21v-9M12 14c-5 0-7-3-7-7 5 0 7 3 7 7zM12 11c0-4 2-7 7-7 0 5-3 7-7 7z"/></svg>Ogród<b class="badge" id="left" hidden></b></a>
+    <a href="#/odkrywaj" data-nav="odkrywaj"><svg viewBox="0 0 24 24"><path d="M11 18a7 7 0 100-14 7 7 0 000 14zM16 16l5 5"/></svg>Odkrywaj</a>
+    <a href="#/dziennik" data-nav="dziennik"><svg viewBox="0 0 24 24"><path d="M4 8h4l2-3h4l2 3h4v11H4zM12 10a3.200 3.200 0 100 6.400 3.200 3.200 0 000-6.400z"/></svg>Dziennik</a>
+    <a href="#/filmy" data-nav="filmy"><svg viewBox="0 0 24 24"><path d="M3 6h18v12H3zM10 9.500v5l4.500-2.500z"/></svg>Filmy</a>
   </nav>
-  <a class="gear" href="#/ustawienia" data-nav="ustawienia">Kopia i ustawienia</a>
+  <a class="round" href="#/ustawienia" aria-label="Kopia i ustawienia"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 9.200a2.200 2.200 0 100-4.400 2.200 2.200 0 000 4.400zM9 19.200a2.200 2.200 0 100-4.400 2.200 2.200 0 000 4.400z"/></svg></a></div>
+  <div id="title"></div>
 </header>
 <main id="view" tabindex="-1"></main>
+<button class="fab" data-act="add" aria-label="Dodaj">+</button>
 <dialog id="dlg"></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="katalog.js"></script>

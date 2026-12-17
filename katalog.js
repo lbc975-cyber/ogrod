@@ -242,3 +242,17 @@ const RYCINY = {
   'dalia': ["D. Bois", '1897', "https://commons.wikimedia.org/wiki/File:Favourite_flowers_of_garden_and_greenhouse_(10574940876).jpg"],
   'trawnik': ["A. J. Łaszkariow", '1898', "https://commons.wikimedia.org/wiki/File:Raigras_eng.jpg"],
 };
+
+// Rozpoznawanie po objawach: [nazwa, jak wygląda, co zrobić, gatunki (brak = wszystkie)].
+const PROBLEMS = {
+  przelanie: ['Za dużo wody', 'Liście żółkną i więdną, choć ziemia jest mokra.', 'Przestań podlewać, aż wierzchnia warstwa ziemi przeschnie. Sprawdź, czy woda nie stoi przy korzeniach, a w donicy czy odpływ jest drożny.'],
+  susza: ['Za mało wody', 'Liście więdną lub mają suche, brązowe brzegi, a ziemia jest sucha.', 'Podlej obficie i powoli pod korzeń, rano albo wieczorem. Rozłóż ściółkę, żeby ziemia wolniej wysychała.'],
+  maczniak: ['Mączniak prawdziwy', 'Biały, mączysty nalot na liściach i pędach.', 'Usuń porażone części i nie kompostuj ich. Podlewaj pod korzeń, przerzedź zbyt gęstą kępę. Przy silnym porażeniu użyj środka dopuszczonego do tej rośliny, zgodnie z etykietą.'],
+  plamistosc: ['Czarna plamistość róż', 'Ciemne, nieregularne plamy z żółtą otoczką, liście opadają.', 'Zbierz i wyrzuć porażone liście, także te z ziemi. Nie mocz liści przy podlewaniu. Jeśli choroba wraca, użyj środka do róż zgodnie z etykietą.', ['roza-rabatowa', 'roza-pnaca']],
+  mszyce: ['Mszyce', 'Skupiska drobnych owadów na młodych pędach, liście skręcone i lepkie.', 'Spłucz je silnym strumieniem wody i powtarzaj co kilka dni. Zostaw biedronki i ich larwy, bo zjadają mszyce.'],
+  slimaki: ['Ślimaki', 'Duże, nieregularne dziury w liściach i błyszczący śluz.', 'Zbieraj ślimaki wieczorem lub po deszczu. Usuń wilgotne kryjówki obok rośliny, a młode liście osłoń.'],
+  przedziorki: ['Przędziorki', 'Drobne jasne kropki na liściach i delikatna pajęczynka od spodu, często w upał.', 'Spłucz liście od spodu i podlej roślinę. Usuń najmocniej porażone liście i sprawdź ponownie po kilku dniach.'],
+  chloroza: ['Chloroza, brak żelaza', 'Liście żółkną, ale nerwy zostają zielone.', 'Sprawdź odczyn ziemi. Hortensje i różaneczniki często źle pobierają żelazo, gdy ziemia jest zasadowa. Pomaga nawóz do roślin kwasolubnych z żelazem.'],
+  mroz: ['Uszkodzenie przez mróz', 'Młode pędy lub pąki czernieją i więdną po zimnej nocy.', 'Poczekaj, aż ruszą zdrowe pąki, i dopiero wtedy wytnij martwe końcówki. Przed kolejnym przymrozkiem okryj roślinę włókniną.'],
+  cma: ['Ćma bukszpanowa', 'Oprzęd w środku krzewu, ogryzione liście, zielone gąsienice w paski.', 'Zbierz gąsienice i usuń oprzęd, zaglądając głęboko w krzew. Przy większej liczbie użyj preparatu przeznaczonego na gąsienice, zgodnie z etykietą, i sprawdź ponownie po tygodniu.', ['bukszpan']],
+};
