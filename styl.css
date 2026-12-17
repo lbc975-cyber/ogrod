@@ -210,3 +210,8 @@ legend { font-weight: 600; font-size: .95rem; padding: 0 0 6px; }
   .hero.full .pic { inset: -96px calc(50% - 50vw) -54px; width: auto; }
 }
 @media (prefers-reduced-motion: reduce) { #toast, .sw, .sw::after { transition: none; } .sheet { transform: none; transition: none; } }
+/* Karta „Sadzenie” */
+.mid { text-align: center; } .sow h2 { text-align: center; }
+.sow .big { text-align: center; font-size: 2rem; line-height: 1.1; }
+.sow svg { width: 100%; max-width: 400px; margin: 0 auto; fill: none; stroke: var(--leaf); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.sow .arrow { stroke: #5f9c86; stroke-width: 1.6; }

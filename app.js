@@ -212,10 +212,20 @@ const facts = rows => `<dl class="facts">${rows.filter(r => r[1]).map(([k, v]) =
 const channels = q => `<section><h2>Poszukaj w ulubionych kanałach</h2><div class="chips">${CHANNELS.map(c => `<a href="${c.url}/search?query=${encodeURIComponent(q.replace(/\s*\(.*?\)/g, '').replace(/ (lub|i) .*/, ''))}" target="_blank" rel="noopener">${esc(c.name)}</a>`).join('')}</div></section>`;
 const hero = (p, name, sub, back, side, badge = '') => `<div class="hero ${p.photo ? 'full' : ''}"><div class="bar2"><a class="round" href="${back}" aria-label="Wróć">‹</a>${side}</div>${picture(p)}${badge}<h1>${esc(name)}</h1><p>${esc(sub)}</p></div>`;
 
+// Karta „Sadzenie”: odstęp, rodzaj ziemi i docelowa wysokość gatunku.
+function planting(id) {
+  const p = PLANTING[id]; if (!p) return '';
+  const [a, b, soil, high, note] = p, mid = (a + b) / 200, x = 1 / (mid * mid), n = !['bylina', 'cebulowe', 'trawa'].includes(species(id).group) ? 0 : x > 20 ? Math.round(x / 10) * 10 : Math.round(x);
+  const sprout = x => `<path d="M${x} 46v-16M${x} 32c-9 0-13-4-13-11 8 0 13 4 13 11zM${x} 28c0-8 4-12 12-13 1 8-4 13-12 13z"/><path d="M${x} 46c-6 3-8 9-5 16M${x} 46c6 3 8 9 5 16M${x} 46v20"/>`;
+  return `<section class="card sow"><h2>Sadzenie</h2>${b ? `<p class="mid">Odległość między roślinami</p><strong class="big">${a}–${b} cm</strong>
+    <svg viewBox="0 0 320 84" aria-hidden="true"><path d="M4 56C36 56 44 46 70 46s34 10 66 10h48c32 0 40-10 66-10s34 10 66 10"/>${sprout(70)}${sprout(250)}<path class="arrow" d="M96 28h128M104 21l-8 7 8 7M216 21l8 7-8 7"/></svg>${n > 1 ? `<p class="soft mid">To około ${n} ${plural(n, 'sztuka', 'sztuki', 'sztuk')} na m².</p>` : ''}` : ''}
+    ${facts([['Rodzaj ziemi', soil], ['Wysokość', high && high + ' cm']])}${note ? `<p>${note}</p>` : ''}<p class="soft">Wartości orientacyjne dla gatunku. Odmiany się różnią, więc sprawdź też etykietę.</p></section>`;
+}
+
 function vSpecies(id) {
   const s = species(id); if (!s) return [title('Odkrywaj'), empty('Nie ma takiego gatunku', 'Wróć do listy i wybierz inny.', '<a class="btn" href="#/odkrywaj">Wróć</a>')];
   const mine = plants().filter(p => p.species === id);
-  return [hero({ species: id, group: s.group, color: s.color }, s.name, s.latin, '#/odkrywaj', ''), `<section><h2 class="lead">${ico('kalendarz')}Kalendarz prac</h2>${schedule(s.tasks)}</section>${bloomBar(s.bloom, s.color)}
+  return [hero({ species: id, group: s.group, color: s.color }, s.name, s.latin, '#/odkrywaj', ''), `<section><h2 class="lead">${ico('kalendarz')}Kalendarz prac</h2>${schedule(s.tasks)}</section>${planting(id)}${bloomBar(s.bloom, s.color)}
   ${facts([['Rodzaj', GROUPS[s.group]], ['Światło', s.light], ['Woda', `${s.water} potrzeby`], ['Podlewanie', `orientacyjnie ${inDays(WATER[s.water])} bez deszczu`]])}
   ${mine.length ? `<section><h2>W Twoim ogrodzie</h2>${stripOf(mine)}</section>` : ''}${channels(s.name)}<div class="dock"><button class="main" data-act="quick" data-id="${id}">Dodaj do ogrodu</button></div>`];
 }
@@ -231,11 +241,11 @@ function vPlant(id) {
     opieka: () => `<section>${row('woda', 'Podlewanie', !n ? 'Wyłączone' : !wet() ? `${inDays(n)}, od kwietnia do października` : p.watered === today() ? 'Dziś podlane' : d <= 0 ? 'Sprawdź dziś ziemię' : `Za ${d} ${d === 1 ? 'dzień' : 'dni'}`, sw('water', p, n > 0, 'Przypominaj o podlewaniu'))}
       ${n ? `<div class="two"><label class="f">Jak często<select data-every="${esc(id)}">${[...new Set([1, 2, 3, 4, 5, 7, 10, 14, 21, n])].sort((a, b) => a - b).map(x => `<option value="${x}" ${x === n ? 'selected' : ''}>${inDays(x)}</option>`).join('')}</select></label><button data-act="calc" data-id="${esc(id)}">${p.dose ? esc(p.dose) : 'Ile wody?'}</button></div>` : ''}
       ${s ? row('praca', 'Prace sezonowe', p.quiet ? 'Nie pokazuj ich na liście' : 'Pojawiają się na liście „Do zrobienia”', sw('quiet', p, !p.quiet, 'Pokazuj prace sezonowe')) : ''}</section>
-      <section><div class="head"><h2 class="lead">${ico('kalendarz')}Kalendarz prac</h2><button class="small" data-act="task" data-plant="${esc(id)}">Dodaj pracę</button></div>${rows.length ? schedule(rows) : '<p class="soft">Dla tej rośliny nie ma gotowych prac. Dodaj własne.</p>'}</section>`,
+      <section><div class="head"><h2 class="lead">${ico('kalendarz')}Kalendarz prac</h2><button class="small" data-act="task" data-plant="${esc(id)}">Dodaj pracę</button></div>${rows.length ? schedule(rows) : '<p class="soft">Dla tej rośliny nie ma gotowych prac. Dodaj własne.</p>'}</section>${planting(p.species)}`,
     zdrowie: () => bad ? `<section class="diag"><em class="sick">Rozpoznanie</em><h2>${bad[0]}</h2><p>${bad[1]}</p><h3>Co zrobić</h3><p>${bad[2]}</p><button data-act="diag" data-id="${esc(id)}" data-k="">Usuń rozpoznanie</button></section>`
       : `<section><h2>Co widzisz na roślinie?</h2><p class="soft">To podpowiedź na podstawie objawów, nie pewna diagnoza. Podobne objawy mogą mieć różne przyczyny.</p><div class="signs">${Object.entries(PROBLEMS).filter(([, x]) => !x[3] || x[3].includes(p.species)).map(([k, x]) => `<button data-act="diag" data-id="${esc(id)}" data-k="${k}"><strong>${x[0]}</strong>${x[1]}</button>`).join('')}</div></section>`,
     dziennik: () => `<section><div class="head"><h2>Dziennik rośliny</h2><button class="small" data-act="entry" data-plant="${esc(id)}">Dodaj wpis</button></div>${compare(es)}${es.length ? [...es].reverse().map(entryCard).join('') : '<p class="soft">Zrób pierwsze zdjęcie. Za rok porównasz, jak roślina urosła.</p>'}</section>`,
-    opis: () => `${facts([['Gatunek', s?.name], ['Rodzaj', GROUPS[p.group]], ['Miejsce', p.place], ['Posadzona', fmt(p.planted)], ['Skąd', p.source], ['Światło', s?.light], ['Woda', s && s.water + ' potrzeby']])}${p.notes ? `<section class="card"><h2>Notatki</h2><p class="text">${esc(p.notes)}</p></section>` : ''}${bloomBar(p.bloom, p.color)}${channels(s ? s.name : p.name)}
+    opis: () => `${facts([['Gatunek', s?.name], ['Rodzaj', GROUPS[p.group]], ['Miejsce', p.place], ['Posadzona', fmt(p.planted)], ['Skąd', p.source], ['Światło', s?.light], ['Woda', s && s.water + ' potrzeby'], ['Ziemia', PLANTING[p.species]?.[2]]])}${p.notes ? `<section class="card"><h2>Notatki</h2><p class="text">${esc(p.notes)}</p></section>` : ''}${bloomBar(p.bloom, p.color)}${channels(s ? s.name : p.name)}
       <section><div class="head"><h2>Zapisane filmy</h2><button class="small" data-act="film" data-plant="${esc(id)}">Dodaj film</button></div>${fs.length ? `<div class="films">${fs.map(filmCard).join('')}</div>` : '<p class="soft">Nie ma jeszcze filmów przypiętych do tej rośliny.</p>'}</section><div><button class="danger" data-act="del" data-id="${esc(id)}" data-what="roślinę „${esc(p.name)}”">Usuń roślinę</button></div>`,
   };
   return [hero(p, p.name, s ? s.latin || s.name : GROUPS[p.group], '#/rosliny', `<button class="ghost" data-act="plant" data-id="${esc(id)}">Edytuj</button>`, bad ? '<em class="sick">Wymaga uwagi</em>' : ''), seg('tab', tab, [['opieka', 'Opieka'], ['zdrowie', 'Zdrowie'], ['dziennik', 'Dziennik'], ['opis', 'Opis']], 'Część karty rośliny') + T[tab]()];
