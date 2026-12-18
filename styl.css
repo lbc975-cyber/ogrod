@@ -224,3 +224,32 @@ legend { font-weight: 600; font-size: .95rem; padding: 0 0 6px; }
 .part[aria-pressed=true] { border-color: var(--leaf); color: var(--leaf); }
 .doc .body svg { width: 100%; height: auto; } .doc .body svg g { cursor: pointer; transition: opacity .2s; }
 .doc .picked g[data-k]:not(.on) { opacity: .28; }
+/* Plan ogrodu */
+.flat h1 { flex: 1; min-width: 0; text-align: center; font-size: 1.4rem; } .flat { gap: 10px; }
+.bedlist { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+.bedcard { color: var(--ink); text-decoration: none; } .mini { height: 150px; display: grid; place-items: center; } .mini svg { width: 100%; height: 150px; }
+.bed { display: block; margin: 0 auto; height: auto; border-radius: 14px; }
+.soil > * { fill: #e8d9bf; } .net { stroke: #b99f78; stroke-opacity: .45; stroke-width: 1; vector-effect: non-scaling-stroke; fill: none; }
+.bedwrap { overflow-x: auto; padding: 3px; }
+.draw { gap: 6px; } .edge { text-align: center; color: var(--soft); font-size: .85rem; }
+.sp { cursor: grab; touch-action: none; } .bed .sp * { touch-action: none; }
+.sp .hit { fill: #0000; } .sp .area { fill-opacity: .26; stroke: #3f7a5c; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.sp.new .area { stroke-dasharray: 5 4; }
+.sp.bad .area { stroke: #c22f2c; stroke-width: 2.500; } .sp.on .area { stroke: #123a2d; stroke-width: 4; fill-opacity: .42; } .sp.on.bad .area { stroke: #a81f1d; }
+.sp .no { fill: #fff; stroke: #1b5142; stroke-width: 1.2; } .sp text { font: 700 11px Roboto, "Segoe UI", sans-serif; fill: #1b5142; } .sp > :not(.hit, .area) { pointer-events: none; }
+.warn { font-style: normal; color: #a83230; font-weight: 650; font-size: .95rem; }
+.chosen { display: flex; align-items: center; gap: 14px; } .chosen > div { min-width: 0; }
+.step { display: flex; align-items: center; gap: 10px; } .step span { flex: 1; font-weight: 600; } .step button { width: 48px; padding: 0; font-size: 1.4rem; } .step output { min-width: 34px; text-align: center; font-weight: 700; font-size: 1.2rem; } button:disabled { opacity: .4; cursor: default; }
+.legend { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); } .legend h3 { grid-column: 1 / -1; margin-top: 6px; }
+.legend button { justify-content: flex-start; text-align: left; gap: 12px; background: #fff; border-radius: 18px; padding: 8px 14px; font-weight: 400; line-height: 1.3; border: 2px solid #0000; } .put .legend button { background: var(--pale); } .legend button[aria-pressed=true] { border-color: var(--leaf); }
+.legend b { width: 24px; height: 24px; flex: none; border-radius: 50%; border: 1.500px solid var(--ink); display: grid; place-items: center; font-size: .8rem; } .legend .ava { width: 44px; height: 44px; } .legend button > span:last-child { min-width: 0; overflow-wrap: anywhere; } .legend strong { display: block; } .legend small { color: var(--soft); font-size: .88rem; }
+.put { display: grid; gap: 12px; } .tick { display: flex; gap: 12px; align-items: center; cursor: pointer; } .tick input { width: 26px; height: 26px; min-height: 0; flex: none; accent-color: var(--leaf); }
+/* Kalendarz kwitnienia */
+.cal { gap: 5px; } .cal h2 { margin-bottom: 4px; }
+.cr { display: grid; grid-template-columns: minmax(0, 8.500em) repeat(12, minmax(0, 1fr)); align-items: center; color: var(--ink); text-decoration: none; min-height: 34px; font-size: .86rem; line-height: 1.2; border-radius: 8px; }
+.cr span { padding-right: 8px; overflow-wrap: anywhere; } .cr b { text-align: center; font-weight: 600; font-size: .68rem; color: var(--soft); } .ch { min-height: 22px; } .ch .now { background: var(--leaf); color: #fff; border-radius: 6px; }
+.cr i { height: 16px; border-left: 1px solid #dcece6; } .cr i.f { background: var(--c); box-shadow: inset 0 0 0 1px #0002; border: 0; } .cr i.l { border-radius: 8px 0 0 8px; } .cr i.r { border-radius: 0 8px 8px 0; } .cr i.l.r { border-radius: 8px; }
+.sum { border-top: 2px solid var(--line); border-radius: 0; font-weight: 700; } .sum b { font-size: .86rem; color: var(--ink); } .sum .zero { color: #a83230; background: #fbe4e2; border-radius: 6px; }
+.bed-on .fab { display: none; }
+@media (max-width: 819px) { nav a { font-size: .74rem; padding-inline: 0; } .cal { padding-inline: 12px; } .cr { grid-template-columns: minmax(0, 7.300em) repeat(12, minmax(0, 1fr)); } .ch b { font-size: .6rem; letter-spacing: -.02em; white-space: nowrap; } }
+@media (min-width: 820px) { .cr { grid-template-columns: 15em repeat(12, minmax(0, 1fr)); font-size: .95rem; } .cr b { font-size: .85rem; } }
