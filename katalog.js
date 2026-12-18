@@ -198,7 +198,7 @@ const CHANNELS = [
   { name: 'Katarzyna Bellingham', url: 'https://www.youtube.com/@katarzynabellingham3991' },
 ];
 
-// Ryciny z domeny publicznej (Wikimedia Commons): [autor lub wydawnictwo, rok, źródło].
+// Ryciny z domeny publicznej (Wikimedia Commons): [autor lub wydawnictwo, rok, źródło, pokrewny gatunek na rycinie (jeśli inny)].
 // Plik: ryciny/<id gatunku>.jpg
 const RYCINY = {
   'hortensja-bukietowa': ["John Weathers", '1903', "https://commons.wikimedia.org/wiki/File:Beautiful_flowering_trees_and_shrubs_for_British_and_Irish_gardens_(1903)_(20350314192).jpg"],
@@ -241,6 +241,46 @@ const RYCINY = {
   'czosnek': ["Pierre-Joseph Redouté", '1813', "https://commons.wikimedia.org/wiki/File:Allium_sphaerocephalon_-_Les_liliac%C3%A9es,_vol.7_p.391.jpg"],
   'dalia': ["D. Bois", '1897', "https://commons.wikimedia.org/wiki/File:Favourite_flowers_of_garden_and_greenhouse_(10574940876).jpg"],
   'trawnik': ["A. J. Łaszkariow", '1898', "https://commons.wikimedia.org/wiki/File:Raigras_eng.jpg"],
+  'pigwowiec': ["Abraham Jacobus Wendel", '1868', "https://commons.wikimedia.org/wiki/File:WitteHeinrichFlora1868-035-Chaenomeles_speciosa.png"],
+  'jasminowiec': ["D. W. Moody", '1855', "https://commons.wikimedia.org/wiki/File:The_American_Flora._Vol._3,_1855_-_pl._32_Philadelphus_coronarius_(10172209264).jpg"],
+  'krzewuszka': ["Louis van Houtte", '', "https://commons.wikimedia.org/wiki/File:Flore_des_serres_v14_143a.jpg"],
+  'kalina': ["Carl Axel Magnus Lindman", '1917–1926', "https://commons.wikimedia.org/wiki/File:63_Viburnum_opulus.jpg"],
+  'pieciornik': ["Thomas Meehan", '1878', "https://commons.wikimedia.org/wiki/File:The_native_flowers_and_ferns_of_the_United_States_in_their_botanical,_horticultural_and_popular_aspects_(1878)_(14586920159).jpg"],
+  'berberys': ["Charles F. Millspaugh", '1887', "https://commons.wikimedia.org/wiki/File:American_medicinal_plants;_-_an_illustrated_and_descriptive_guide_to_the_American_plants_used_as_homopathic_remedies_-_their_history,_preparation,_chemistry,_and_physiological_effects._(1887)_(18152990562).jpg", 'berberys zwyczajny'],
+  'deren': ["Johan Carl Krauss", '1802', "https://commons.wikimedia.org/wiki/File:Cornus_alba_-_J._C._Krauss_-_t._4_(1802).png"],
+  'oczar': ["„Addisonia”", '', "https://commons.wikimedia.org/wiki/File:Addisonia_(PLATE_098)_(8591358511).jpg"],
+  'ketmia': ["Francisco Manuel Blanco", '1880–1883', "https://commons.wikimedia.org/wiki/File:Hibiscus_syriacus_Blanco2.346-cropped.jpg"],
+  'wisnia-ozdobna': ["Katalog Yokohama Nursery", '1911', "https://commons.wikimedia.org/wiki/File:Descriptive_catalogue_of_the_Yokohama_Nursery_Co.,_Limited_(1911)_(20353590208).jpg"],
+  'jablon-ozdobna': ["William Curtis", '1794', "https://commons.wikimedia.org/wiki/File:The_Botanical_Magazine,_Plate_267_(Volume_8,_1794).png"],
+  'jalowiec': ["Carl Axel Magnus Lindman", '1917–1926', "https://commons.wikimedia.org/wiki/File:497_Juniperus_communis.jpg"],
+  'swierk': ["Ferdinand Bauer", '1803', "https://commons.wikimedia.org/wiki/File:A_description_of_the_genus_Pinus_(Tab._XXVI)_(7797070414).jpg"],
+  'kosodrzewina': ["Anton Hartinger", '1882', "https://commons.wikimedia.org/wiki/File:Atlas_der_Alpenflora_(10424351484).jpg"],
+  'glicynia': ["Abraham Jacobus Wendel", '1868', "https://commons.wikimedia.org/wiki/File:WitteHeinrichFlora1868-011-Wisteria_sinensis.png"],
+  'hortensja-pnaca': ["Philipp Franz von Siebold", '1870', "https://commons.wikimedia.org/wiki/File:Hydrangea_anomala_ssp_petiolaris_SZ54.png"],
+  'wiciokrzew': ["Carl Axel Magnus Lindman", '1917–1926', "https://commons.wikimedia.org/wiki/File:66_Lonicera_periclymenum.jpg"],
+  'milin': ["„The North American Sylva”", '1865', "https://commons.wikimedia.org/wiki/File:The_North_American_sylva_(Pl._CIV)_(9152317140).jpg"],
+  'winobluszcz': ["Charles F. Millspaugh", '1887', "https://commons.wikimedia.org/wiki/File:American_medicinal_plants_(Plate_40)_(6025953524).jpg"],
+  'irys': ["Johann Georg Sturm", '1796', "https://commons.wikimedia.org/wiki/File:Iris_sambucina_Sturm55.jpg"],
+  'ostrozka': ["„Edwards’s Botanical Register”", '1838', "https://commons.wikimedia.org/wiki/File:Edwards%27_botanical_register,_or,_Ornamental_flower-garden_and_shrubbery_.._(1829-1847)_(20986044188).jpg"],
+  'lubin': ["„Botanical Register”", '1827', "https://commons.wikimedia.org/wiki/File:Lupinus_polyphyllus_Lindley_1827.jpg"],
+  'naparstnica': ["Carl Axel Magnus Lindman", '1917–1926', "https://commons.wikimedia.org/wiki/File:566_Digitalis_purpurea.jpg"],
+  'tawulka': ["Edward Step, „Favourite Flowers”", '1897', "https://commons.wikimedia.org/wiki/File:Favourite_flowers_of_garden_and_greenhouse_(10574948883).jpg"],
+  'krwawnik': ["Carl Axel Magnus Lindman", '1917–1926', "https://commons.wikimedia.org/wiki/File:14_Achillea_millefolium.jpg", 'krwawnik pospolity'],
+  'zawilec': ["„Curtis’s Botanical Magazine”", '1847', "https://commons.wikimedia.org/wiki/File:Curtis%27s_Botanical_Magazine,_Plate_4341_(Volume_73,_1847).png"],
+  'przywrotnik': ["Carl Axel Magnus Lindman", '1917–1926', "https://commons.wikimedia.org/wiki/File:297_Alchemilla_vulgaris.jpg", 'przywrotnik pospolity'],
+  'pierwiosnek': ["Otto Wilhelm Thomé", '1885', "https://commons.wikimedia.org/wiki/File:Illustration_Primula_veris0_clean.jpg"],
+  'dzwonek': ["Carl Axel Magnus Lindman", '1917–1926', "https://commons.wikimedia.org/wiki/File:561_Campanula_persicifolia.jpg"],
+  'bergenia': ["Edward Step, „Favourite Flowers”", '1897', "https://commons.wikimedia.org/wiki/File:Favourite_flowers_of_garden_and_greenhouse_(10574700006).jpg"],
+  'barwinek': ["Jan Kops, „Flora Batava”", '', "https://commons.wikimedia.org/wiki/File:Vinca_minor_%E2%80%94_Flora_Batava_%E2%80%94_Volume_v6.jpg"],
+  'floks-plozacy': ["William Clark", '1826', "https://commons.wikimedia.org/wiki/File:Flora_conspicua_(Pl._42)_(6046350039).jpg"],
+  'konwalia': ["Carl Axel Magnus Lindman", '1917–1926', "https://commons.wikimedia.org/wiki/File:390_Convallaria_majalis.jpg"],
+  'kostrzewa': ["Carl Axel Magnus Lindman", '1917–1926', "https://commons.wikimedia.org/wiki/File:443_Festuca_ovina,_Festuca_rubra.jpg", 'kostrzewa owcza'],
+  'turzyca': ["Otto Wilhelm Thomé", '1885', "https://commons.wikimedia.org/wiki/File:Illustration_Carex_pendula0.jpg"],
+  'lilia': ["Edward Step, „Favourite Flowers”", '1897', "https://commons.wikimedia.org/wiki/File:Favourite_flowers_of_garden_and_greenhouse_(8344984859).jpg"],
+  'hiacynt': ["J. Eudes", '1929', "https://commons.wikimedia.org/wiki/File:Jacinthe-J.Eudes-07.JPG"],
+  'szafirek': ["William Curtis", '1792', "https://commons.wikimedia.org/wiki/File:The_Botanical_Magazine,_Plate_157_(Volume_5,_1792).png"],
+  'przebisnieg': ["Jan Kops, „Flora Batava”", '', "https://commons.wikimedia.org/wiki/File:Galanthus_nivalis_%E2%80%94_Flora_Batava_%E2%80%94_Volume_v1.jpg"],
+  'mieczyk': ["William Curtis", '1790', "https://commons.wikimedia.org/wiki/File:The_Botanical_Magazine,_Plate_86_(Volume_3,_1790).png"],
 };
 
 // Rozpoznawanie po objawach: [nazwa, jak wygląda, co zrobić, gatunki (brak = wszystkie)].
