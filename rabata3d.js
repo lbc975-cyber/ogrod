@@ -26,7 +26,7 @@ const Rabata3d = (() => {
   const ring = d => bed.shape === 'oval' ? Array.from({ length: 48 }, (_, i) => { const a = i / 48 * Math.PI * 2; return [W / 2 + Math.cos(a) * (W / 2 + d), H / 2 + Math.sin(a) * (H / 2 + d)]; }) : [[-d, -d], [W + d, -d], [W + d, H + d], [-d, H + d]];
   function fit() { if (!bed) return; dpr = Math.min(devicePixelRatio || 1, 2.5); const r = q('.stage3').getBoundingClientRect(); vw = r.width; vh = r.height; for (const c of [cv, base, scene]) { c.width = Math.round(vw * dpr); c.height = Math.round(vh * dpr); } scale(); }
   function scale() {
-    const top = 130, bot = 22, side = 12; let x0 = 9, x1 = -9, y0 = 9, y1 = -9; const see = (x, y, z) => { const p = raw(x, y, z); x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); };
+    const top = vh < 480 ? 104 : 130, bot = 22, side = 12; let x0 = 9, x1 = -9, y0 = 9, y1 = -9; const see = (x, y, z) => { const p = raw(x, y, z); x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); };
     for (const [x, y] of ring(8)) for (const z of [-DEEP, 45]) see(x, y, z); for (const p of pieces) { const a = ART[p.m]; see(p.x, p.y, a.H * 1.02 * growOf(p.s)); }
     F = Math.min((vw - side * 2) / (x1 - x0), (vh - top - bot) / (y1 - y0)); OX = vw / 2 - (x0 + x1) / 2 * F; OY = top + (vh - top - bot) / 2 - (y0 + y1) / 2 * F; stale = fresh = dirty = true;
   }

@@ -278,14 +278,21 @@ body.b3-on { overflow: hidden; }
 .pal3 { padding-top: 8px; } #b3 .pal3 button { position: relative; flex: none; width: 82px; min-height: 0; display: grid; justify-items: center; align-content: start; gap: 3px; padding: 0; border-radius: 18px; background: none; font-size: .78rem; line-height: 1.15; }
 .pal3 i { position: relative; width: 74px; height: 74px; border-radius: 18px; background: #fff; border: 2.5px solid transparent; box-shadow: 0 2px 7px #1b514222; display: grid; place-items: center; } .pal3 canvas { width: 66px; height: 66px; }
 .pal3 [aria-pressed=true] i { border-color: var(--leaf); } .pal3 [aria-pressed=true] i::after { content: "✓"; position: absolute; right: -6px; top: -8px; width: 22px; height: 22px; border-radius: 50%; background: var(--leaf); color: #fff; font: 700 13px/22px system-ui; text-align: center; }
-.pal3 b { font-weight: 600; max-width: 82px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; } .pal3 em { font-style: normal; color: var(--soft); }
+.pal3 b { font-weight: 600; max-width: 82px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; padding-bottom: 2px; } .pal3 em { font-style: normal; color: var(--soft); }
 .two3 { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 18px; } .range3 { display: grid; grid-template-columns: auto 1fr; align-items: center; font-size: .92rem; } .range3 output { justify-self: end; font-weight: 700; } .range3 input { grid-column: 1 / -1; width: 100%; height: 26px; min-height: 0; margin: 0; padding: 0; accent-color: var(--leaf); } .range3[data-l=dens] { grid-column: 1 / -1; }
 .sw3 { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: .95rem; cursor: pointer; } .sw3 .soft { font-size: .85rem; }
 .sw3 input { appearance: none; width: 52px; height: 30px; min-height: 0; padding: 0; border: 0; border-radius: 99px; background: #9db7ad; position: relative; margin: 0; flex: none; cursor: pointer; } .sw3 input::after { content: ""; position: absolute; width: 24px; height: 24px; border-radius: 50%; background: #fff; left: 3px; top: 3px; transition: left .2s; } .sw3 input:checked { background: var(--leaf); } .sw3 input:checked::after { left: 25px; }
-#b3 .danger { min-height: 42px; }
+#b3 .danger { min-height: 42px; align-self: center; }
 @media (max-width: 899px) { .panel3 { grid-template-columns: minmax(0, 1fr) auto; } .panel3 > :not(.sw3):not(.danger) { grid-column: 1 / -1; } #b3 .danger { padding: 6px 14px; font-size: .88rem; } }
 @media (max-width: 430px) { #b3 .tools3 button { gap: 4px; font-size: .84rem; } }
 @media (max-width: 380px) { #b3 .tools3 svg { display: none; } }
 @media (max-width: 899px) and (max-height: 700px) { #b3 .panel3 header { display: none; } }
 @media (min-width: 900px) { #b3 { grid-template: minmax(0, 1fr) / minmax(0, 1fr) 390px; } .panel3 { border-radius: 28px; margin: 18px 18px 18px 0; align-content: start; gap: 16px; padding: 24px; overflow-y: auto; } .sets3, .pal3 { flex-wrap: wrap; margin: 0; padding: 2px 0; overflow: visible; } .pal3 { max-height: max(220px, calc(100dvh - 500px)); overflow-y: auto; padding-top: 10px; align-content: flex-start; } .two3 { grid-template-columns: 1fr; gap: 14px; } }
 @media (prefers-reduced-motion: reduce) { .hint3, .sw3 input::after { transition: none; } }
+/* Telefon trzymany poziomo: paleta z boku, rabata dostaje całą wysokość */
+@media (max-width: 899px) and (max-height: 560px) and (orientation: landscape) {
+  #b3 { grid-template: minmax(0, 1fr) / minmax(0, 1fr) 300px; }
+  .panel3 { border-radius: 24px 0 0 24px; overflow-y: auto; align-content: start; padding: 10px 14px; } .sets3, .pal3 { margin: 0 -14px; padding-left: 14px; padding-right: 14px; }
+  .over3 { inset: 8px 10px auto; gap: 6px; } #b3 .r3 { width: 42px; height: 42px; } .num3 { padding: 2px 16px; } .tools3 { padding: 3px; } #b3 .tools3 button { min-height: 38px; } #b3 .tools3 svg { display: none; }
+  .turn3 { right: 10px; bottom: 10px; } .hint3 { bottom: 10px; }
+}
