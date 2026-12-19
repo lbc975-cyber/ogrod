@@ -14,7 +14,7 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const fmt = d => { const [y, m, dd] = String(d || '').split('-'); return dd ? `${+dd}.${m}.${y}` : ''; };
 const plural = (n, a, b, c) => n === 1 ? a : (n % 10 >= 2 && n % 10 <= 4 && !(n % 100 >= 12 && n % 100 <= 14)) ? b : c;
-const species = id => CATALOG.find(c => c.id === id);
+const BY_ID = new Map(CATALOG.map(c => [c.id, c])), species = id => BY_ID.get(id);
 
 // ---------- baza ----------
 let db; const items = new Map(); const urls = new Map();
@@ -464,7 +464,7 @@ function clean(i) {
   if (o.type === 'bed') {
     if (!o.name || !Number.isFinite(i.w) || !Number.isFinite(i.h)) return null; const lim = v => Math.round(Math.max(30, Math.min(3000, v)));
     o.w = lim(i.w); o.h = lim(i.h); o.shape = i.shape === 'oval' ? 'oval' : 'rect'; const str = v => typeof v === 'string' ? v : '';
-    o.spots = (Array.isArray(i.spots) ? i.spots : []).slice(0, 300).filter(s => s && typeof s.id === 'string' && Number.isFinite(s.x) && Number.isFinite(s.y)).map(s => ({ id: s.id, plant: str(s.plant), species: str(s.species), ...keep(o, s.x, s.y, 1), n: Math.max(1, Math.min(99, Math.round(Number(s.n)) || 1)) }));
+    o.spots = (Array.isArray(i.spots) ? i.spots : []).slice(0, 300).filter(s => s && typeof s.id === 'string' && Number.isFinite(s.x) && Number.isFinite(s.y)).map(s => ({ id: s.id, plant: str(s.plant), species: str(s.species), ...keep(o, s.x, s.y, 1), n: Math.max(1, Math.min(99, Math.round(Number(s.n)) || 1)), ...(Number.isFinite(s.size) && s.size !== 1 ? { size: Math.max(.5, Math.min(2, s.size)) } : {}) }));
   }
   if (o.type === 'entry' && !/^\d{4}-\d\d-\d\d$/.test(o.date) || o.type === 'film' && !/^[\w-]{11}$/.test(o.video) || o.type === 'task' && !(o.text && o.months) || o.type === 'config' && !o.title) return null;
   return o;
@@ -545,13 +545,15 @@ function who(s) {
 const spotsOf = b => (b.spots || []).filter(who);
 const keyOf = s => who(s).id || 'g:' + s.species;
 const gapOf = p => PLANTING[p.species]?.[0] || SPACE[p.group] || 40;
+// Wielkość rośliny: 1 to zwykła dla gatunku. Większa potrzebuje odpowiednio więcej miejsca.
+const growOf = s => s.size || 1, gapAt = s => gapOf(who(s)) * growOf(s);
 // Średnica grupy: do 4 sztuk w kółku, większe jako gęsta kępa.
-const sizeOf = s => Math.round(gapOf(who(s)) * (s.n < 2 ? 1 : s.n < 5 ? 1 + 1 / Math.sin(Math.PI / s.n) : Math.sqrt(1.1 * s.n) + .35));
+const sizeOf = s => Math.round(gapAt(s) * (s.n < 2 ? 1 : s.n < 5 ? 1 + 1 / Math.sin(Math.PI / s.n) : Math.sqrt(1.1 * s.n) + .35));
 const tallOf = p => parseInt(String(PLANTING[p.species]?.[3] || '').split('–').pop(), 10) || SPACE[p.group] || 50;
 const layered = (a, b) => EARLY.includes(who(a).species) !== EARLY.includes(who(b).species);
 // Ile centymetrów brakuje między dwoma miejscami (0 = odległość wystarcza).
 function missing(a, b) { if (layered(a, b)) return 0; const need = (sizeOf(a) + sizeOf(b)) / 2, d = Math.hypot(a.x - b.x, a.y - b.y); return d < need * .95 ? Math.ceil(need - d) : 0; }
-const clashes = (b, s) => spotsOf(b).filter(o => o.id !== s.id).map(o => [o, missing(s, o)]).filter(x => x[1]);
+const clashes = (b, s, all = spotsOf(b)) => all.filter(o => o.id !== s.id).map(o => [o, missing(s, o)]).filter(x => x[1]);
 function keep(b, x, y, r) {
   const m = Math.min(r, b.w / 2 - 1, b.h / 2 - 1), cx = b.w / 2, cy = b.h / 2;
   if (b.shape === 'oval') { const k = Math.hypot((x - cx) / (cx - m), (y - cy) / (cy - m)); if (k > 1) { x = cx + (x - cx) / k; y = cy + (y - cy) / k; } }
@@ -571,15 +573,15 @@ function nest(b, s) {
 }
 function arrange(b, spots) { for (const s of spots.filter(who).sort((x, y) => sizeOf(y) - sizeOf(x))) b.spots.push(nest(b, s)); return b; }
 const numbers = b => { const m = new Map(); for (const s of spotsOf(b)) { const k = keyOf(s); if (!m.has(k)) m.set(k, m.size + 1); } return m; };
-const badCount = b => spotsOf(b).filter(s => clashes(b, s).length).length;
+const badCount = b => spotsOf(b).filter((s, i, all) => clashes(b, s, all).length).length;
 const metres = cm => (cm / 100).toLocaleString('pl');
 
 function bedSvg(b, live) {
-  const { w, h } = b, wide = Math.min(1600, 190 * w / h), min = live && wide > 430 ? wide : 0, u = w / Math.max(min, Math.min(innerWidth - 42, 1034, innerHeight * .62 * w / h)), grid = w > 600 || h > 600 ? 100 : 50, no = numbers(b), id = 'rab' + ++clipNo;
+  const { w, h } = b, wide = Math.min(1600, 190 * w / h), min = live && wide > 430 ? wide : 0, u = w / Math.max(min, Math.min(innerWidth - 42, 1034, innerHeight * .62 * w / h)), grid = w > 600 || h > 600 ? 100 : 50, no = numbers(b), all = spotsOf(b), id = 'rab' + ++clipNo;
   const shape = b.shape === 'oval' ? `<ellipse cx="${w / 2}" cy="${h / 2}" rx="${w / 2}" ry="${h / 2}"/>` : `<rect width="${w}" height="${h}" rx="${Math.min(w, h) * .06}"/>`;
   let lines = ''; for (let x = grid; x < w; x += grid) lines += `M${x} 0V${h}`; for (let y = grid; y < h; y += grid) lines += `M0 ${y}H${w}`;
   const one = s => {
-    const p = who(s), r = sizeOf(s) / 2, g = gapOf(p), c = esc(p.color), bad = clashes(b, s).length; let inside;
+    const p = who(s), r = sizeOf(s) / 2, g = gapAt(s), c = esc(p.color), bad = clashes(b, s, all).length; let inside;
     if (s.n > 1) { const k = Math.min(s.n, 60); inside = Array.from({ length: k }, (_, i) => { const q = k < 5 ? r - g / 2 : (r - g / 2) * Math.sqrt((i + .5) / (k - .5)), a = k < 5 ? i * 2 * Math.PI / k : i * 2.39996; return `<circle cx="${(q * Math.cos(a)).toFixed(1)}" cy="${(q * Math.sin(a)).toFixed(1)}" r="${(g * .34).toFixed(1)}" fill="${c}" stroke="#fff" stroke-width="${g * .06}"/>`; }).join(''); }
     else { const z = r * .74; inside = art(species(p.species)?.art || p.group, p.color).replace('<svg ', `<svg x="${-z}" y="${-z}" width="${2 * z}" height="${2 * z}" `); }
     const tag = live ? `<g transform="translate(${r * .62} ${-r * .62}) scale(${u})"><circle r="9.500" class="no"/><text text-anchor="middle" dy="4">${no.get(keyOf(s))}</text></g>` : '';
@@ -605,9 +607,9 @@ function vBed(id) {
   const ss = spotsOf(b), s = ss.find(x => x.id === pick), no = numbers(b), bad = badCount(b);
   const legend = [...no].map(([k, n]) => { const all = ss.filter(x => keyOf(x) === k), p = who(all[0]); return `<button data-act="pick" data-k="${esc(k)}" aria-pressed="${!!s && keyOf(s) === k}"><b>${n}</b>${ava(p)}<span><strong>${esc(p.name)}</strong><small>${pieces(all.reduce((a, x) => a + x.n, 0))}, co ${gapOf(p)} cm${p.planned ? ', planowana' : ''}</small></span></button>`; }).join('');
   return [`<div class="bar2 flat"><a class="round" href="#/plan" aria-label="Wróć do planu">‹</a><h1>${esc(b.name)}</h1><button class="ghost" data-act="bed" data-id="${esc(id)}">Edytuj</button></div>`, `<section class="draw"><p class="edge">tył rabaty</p><div class="bedwrap">${bedSvg(b, true)}</div><p class="edge">przód rabaty</p><p class="soft mid">${metres(b.w)} × ${metres(b.h)} m. ${gridNote(b)}.</p></section>
-  ${s ? spotCard(b, s) : `<p class="say">${ss.length ? 'Przesuń roślinę palcem. Dotknij jej, aby zmienić liczbę sztuk.' : 'Rabata jest pusta. Dodaj pierwszą roślinę.'}</p>`}
+  ${s ? spotCard(b, s) : `<p class="say">${ss.length ? 'Przesuń roślinę palcem. Dotknij jej, aby zmienić liczbę sztuk.' : 'Rabata jest pusta. Dodaj pierwszą roślinę albo namaluj je w widoku 3D.'}</p>`}
   ${bad ? '<p class="soft">Czerwone kółka nachodzą na siebie, bo rośliny stoją za blisko. Wiosenne cebule mogą rosnąć między bylinami.</p>' : ''}
-  <div><button class="main" data-act="putform">Dodaj roślinę</button></div>
+  <div class="row"><a class="btn main" href="#/rabata/${esc(id)}/3d" data-act="see3d">Maluj w 3D</a><button data-act="putform">Dodaj roślinę</button></div>
   ${ss.length ? `<section><h2>Na tej rabacie</h2><div class="legend">${legend}</div></section><p class="soft">Kółko pokazuje najmniejszą zalecaną odległość dla gatunku. Duże odmiany potrzebują więcej miejsca.</p>` : ''}
   <div><button class="danger" data-act="del" data-id="${esc(id)}" data-what="rabatę „${esc(b.name)}” z planu">Usuń rabatę</button></div>`];
 }
@@ -616,6 +618,7 @@ function spotCard(b, s) {
   return `<section class="card" id="wybrana"><div class="chosen">${ava(p)}<div><h2>${esc(p.name)}</h2><p class="soft">${p.planned ? 'Planowana, ' : ''}zajmuje około ${d} cm</p></div></div>
   ${c.length ? `<p class="warn">Za blisko: ${c.slice(0, 3).map(([o, m]) => `${esc(who(o).name)} (brakuje około ${m} cm)`).join(', ')}${c.length > 3 ? ` i ${c.length - 3} inne` : ''}.</p>` : ''}
   <div class="step"><span>Ile sztuk</span><button data-act="count" data-k="-1" aria-label="Mniej" ${s.n < 2 ? 'disabled' : ''}>−</button><output>${s.n}</output><button data-act="count" data-k="1" aria-label="Więcej" ${s.n > 98 ? 'disabled' : ''}>+</button></div>
+  <div class="step"><span>Wielkość</span><button data-act="grow" data-k="-1" aria-label="Mniejsza" ${growOf(s) <= .5 ? 'disabled' : ''}>−</button><output>${Math.round(growOf(s) * 100)}%</output><button data-act="grow" data-k="1" aria-label="Większa" ${growOf(s) >= 2 ? 'disabled' : ''}>+</button></div>
   <div class="row"><button class="small" data-act="copyspot">Powiel</button>${p.planned ? '<button class="small" data-act="bought">Mam już tę roślinę</button>' : ''}<a class="btn small" href="#/${p.planned ? 'gatunek/' + p.species : 'roslina/' + esc(p.id)}">Karta rośliny</a><button class="small danger" data-act="unspot">Zdejmij z planu</button></div></section>`;
 }
 
@@ -640,7 +643,7 @@ function vBloom() {
 const nowBed = () => items.get(location.hash.split('/')[2]);
 const setSpots = (b, spots) => save({ ...b, spots });
 function at(svg, e) { const q = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse()); return { x: q.x, y: q.y }; }
-function redraw(svg, b) { for (const s of spotsOf(b)) { const g = svg.querySelector(`[data-spot="${CSS.escape(s.id)}"]`); if (g) { g.setAttribute('transform', `translate(${s.x} ${s.y})`); g.classList.toggle('bad', !!clashes(b, s).length); } } }
+function redraw(svg, b) { const all = spotsOf(b); for (const s of all) { const g = svg.querySelector(`[data-spot="${CSS.escape(s.id)}"]`); if (g) { g.setAttribute('transform', `translate(${s.x} ${s.y})`); g.classList.toggle('bad', !!clashes(b, s, all).length); } } }
 document.addEventListener('pointerdown', e => {
   const g = e.target.closest?.('[data-spot]'), svg = g?.closest('[data-bed]'); if (!svg || drag || e.button) return;
   const b = structuredClone(items.get(svg.dataset.bed)), s = b.spots.find(x => x.id === g.dataset.spot), p = at(svg, e);
@@ -681,6 +684,18 @@ SUBMIT.bed = async (f, d, id) => {
   else if (d.get('fill')) arrange(b, plants().filter(p => p.group !== 'trawnik' && (p.place || '').toLocaleLowerCase('pl') === name.toLocaleLowerCase('pl')).map(p => newSpot(p)));
   await save(b); toast(!id && badCount(b) ? 'Nie wszystko się zmieściło, sprawdź czerwone kółka' : 'Zapisano rabatę'); if (!id) location.hash = '#/rabata/' + b.id;
 };
+// Widok 3D doczytuje się dopiero przy pierwszym otwarciu.
+let from2d = false;
+const script = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); no(new Error('Nie wczytano ' + src)); }; document.head.append(s); });
+async function sync3d() {
+  const now = () => { const [, r, id, v] = location.hash.split('/'); return r === 'rabata' && v === '3d' ? id : ''; }, id = now();
+  if (!id) { if (typeof Rabata3d === 'object') { const done = Rabata3d.close(); if (done) { await done; render(); } } return; }
+  try {
+    if (typeof ROSLINY3D !== 'object') await script('rosliny3d.js'); if (typeof Rabata3d !== 'object') await script('rabata3d.js'); if (now() !== id) return;
+    if (!Rabata3d.open(id)) { if (items.get(id) && !items.get(id).deleted) toast('To urządzenie nie wyświetla widoku 3D. Widok z góry działa dalej.'); leave3d(id); }
+  } catch (e) { console.error(e); toast('Nie udało się otworzyć widoku 3D. Sprawdź internet i spróbuj ponownie.'); if (now() === id) leave3d(id); }
+}
+function leave3d(id) { if (from2d) { from2d = false; history.back(); } else location.replace('#/rabata/' + id); }
 const newSpot = p => ({ id: uid(), plant: p.id || '', species: p.species || '', x: 0, y: 0, n: EARLY.includes(p.species) ? 10 : 1 });
 async function addSpot(s) { const b = structuredClone(nowBed()); s = nest(b, s); b.spots.push(s); await save(b); pick = s.id; if (dlg.open) dlg.close(); render(); if (clashes(b, s).length) toast('Brakuje wolnego miejsca, sprawdź odległości'); }
 const editSpot = fn => { const b = structuredClone(nowBed()), s = b.spots.find(x => x.id === pick); if (s) fn(b, s); return save(b).then(() => render()); };
@@ -689,7 +704,9 @@ Object.assign(ACT, {
   put: d => { const c = species(d.k); return addSpot(newSpot(d.id ? items.get(d.id) : { species: c.id })); },
   pick: d => { const ss = spotsOf(nowBed()).filter(s => keyOf(s) === d.k), i = ss.findIndex(s => s.id === pick); pick = ss[(i + 1) % ss.length].id; render(); $('.draw').scrollIntoView({ block: 'start' }); },
   count: async d => { await editSpot((b, s) => { s.n = Math.max(1, Math.min(99, s.n + Number(d.k))); }); $(`[data-act=count][data-k="${d.k}"]`)?.focus({ preventScroll: true }); },
+  grow: async d => { await editSpot((b, s) => { s.size = Math.max(5, Math.min(20, Math.round(growOf(s) * 10) + Number(d.k))) / 10; }); $(`[data-act=grow][data-k="${d.k}"]`)?.focus({ preventScroll: true }); },
   copyspot: () => { const s = nowBed().spots.find(x => x.id === pick); return addSpot({ ...s, id: uid() }); },
+  see3d: () => { from2d = true; },
   unspot: async () => { await editSpot((b, s) => { b.spots = b.spots.filter(x => x !== s); }); pick = ''; render(); toast('Zdjęto z planu'); },
   bought: async () => { const c = species(nowBed().spots.find(x => x.id === pick).species), p = await save({ id: uid(), type: 'plant', species: c.id, name: c.name, place: nowBed().name, group: c.group, color: c.color, bloom: c.bloom, planted: today() }); await editSpot(b => { for (const s of b.spots) if (s.species === c.id && who(s).planned) s.plant = p.id; }); toast(`Dodano do ogrodu: ${c.name}`); },
 });
@@ -706,7 +723,7 @@ function tilt(e) {
 document.addEventListener('pointermove', tilt, { passive: true }); document.addEventListener('pointerdown', tilt, { passive: true });
 document.addEventListener('pointercancel', flatten); document.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') flatten(); });
 document.documentElement.addEventListener('pointerleave', flatten);
-addEventListener('hashchange', () => { if (dlg.open) dlg.close(); filter = ''; tab = 'opieka'; part = ''; pick = ''; drag = null; render(true); });
+addEventListener('hashchange', () => { if (dlg.open) dlg.close(); filter = ''; tab = 'opieka'; part = ''; pick = ''; drag = null; render(true); sync3d(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && db && !dlg.open && !/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName)) { render(); weather(); } });
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (location.hash === '#/ustawienia') render(); });
 
@@ -715,7 +732,7 @@ addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = 
   // „Udostępnij” z aplikacji YouTube trafia tutaj (share_target w manifeście).
   const q = new URLSearchParams(location.search), shared = ['url', 'text', 'title'].map(k => q.get(k)).filter(Boolean).join(' ');
   if (shared) history.replaceState(null, '', location.pathname + '#/filmy');
-  render(); weather();
+  render(); weather(); sync3d();
   if (shared) { const v = videoId(shared); filmForm('', '', v ? 'https://youtu.be/' + v : '', v && !videoId(q.get('title') || '') ? q.get('title') || '' : ''); if (!v) toast('W udostępnionej treści nie ma linku do filmu'); }
   // Po pobraniu nowej wersji odśwież stronę sam, ale nie przerywaj wypełniania formularza.
   if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange', () => dlg.open ? dlg.addEventListener('close', () => setTimeout(() => location.reload(), 1500), { once: true }) : location.reload(), { once: true });

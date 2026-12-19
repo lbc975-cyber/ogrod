@@ -1,0 +1,166 @@
+'use strict';
+// Widok 3D rabaty: malowanie roślin pędzlem. Adres: #/rabata/<id>/3d.
+// Zmienia te same miejsca (spots), które pokazuje widok z góry, i zapisuje je po każdym ruchu.
+const Rabata3d = (() => {
+  const R3 = ROSLINY3D, { SE, CE, ART } = R3, still = matchMedia('(prefers-reduced-motion:reduce)').matches, hsl = (h, s, l) => `hsl(${h} ${s}% ${l}%)`, LIMIT = 300;
+  const RIM = 5, DEEP = 24, SETS = [['moje', 'Moje'], ['bylina', 'Byliny'], ['krzew', 'Krzewy i róże'], ['cebulowe', 'Cebulowe'], ['trawa', 'Trawy'], ['pnacze', 'Pnącza'], ['drzewo', 'Drzewa i iglaki']];
+  const inSet = (g, k) => g === k || k === 'krzew' && g === 'roza' || k === 'drzewo' && g === 'iglak';
+  let el, bed = null, W, H, CAM, spots = [], past = [], tool = 'maluj', brush = 60, grow = 1, dens = 12, apart = true, set = 'moje', sel = new Map(), cursor = null, down = false, last = null, full = false;
+  let cv, g, base, bg, scene, sg, yaw = -.45, yawTo = yaw, F = 1, OX = 0, OY = 0, vw = 0, vh = 0, dpr = 1, stale = true, fresh = true, dirty = true, loop = 0, clods = [], pieces = [], saving = Promise.resolve();
+  const q = s => el.querySelector(s), icon = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+
+  const HTML = `<div class="stage3"><canvas tabindex="-1" role="img"></canvas>
+    <div class="over3"><div class="line3"><button class="r3" data-b="close" aria-label="Wróć do widoku z góry">‹</button><div class="num3" aria-live="polite"></div><button class="r3" data-b="undo" aria-label="Cofnij" disabled>${icon('M9 5 4 10l5 5M4 10h10a6 6 0 0 1 0 12h-3')}</button></div>
+      <div class="tools3" role="group" aria-label="Narzędzie">${[['maluj', 'Maluj', 'M14 4l6 6-8 7-5-5zM7 12c-4 1-2 5-5 7 4 2 9 1 10-2'], ['gumka', 'Gumka', 'M4 15 14 5l6 6-9 9H8zM9 10l6 6M11 20h9'], ['jedna', 'Jedna', 'M12 21v-9M12 14c-5 0-7-3-7-6 4 0 7 2 7 6zM12 12c0-5 3-7 7-7 0 4-2 7-7 7z'], ['wypelnij', 'Wypełnij', 'M12 3 3 8l9 5 9-5zM3 12l9 5 9-5M3 16l9 5 9-5']].map(([k, n, d]) => `<button data-t="${k}">${icon(d)}${n}</button>`).join('')}</div></div>
+    <div class="hint3" role="status"></div>
+    <div class="turn3"><button class="r3" data-turn="-1" aria-label="Obróć w lewo">${icon('M4 12a8 8 0 1 0 3-6.200M4 4v5h5')}</button><button class="r3" data-turn="1" aria-label="Obróć w prawo">${icon('M20 12a8 8 0 1 1-3-6.200M20 4v5h-5')}</button></div></div>
+  <div class="panel3"><header><h2>Paleta roślin</h2><span class="soft"></span></header><div class="sets3" role="group" aria-label="Rodzaj roślin"></div><div class="pal3"></div>
+    <div class="two3"><label class="range3">Wielkość <output></output><input type="range" data-i="grow" min="50" max="200" step="10"></label><label class="range3">Pędzel <output></output><input type="range" data-i="brush" min="20" max="200" step="10"></label><label class="range3" data-l="dens">Gęstość <output></output><input type="range" data-i="dens" min="1" max="40" step="1"></label></div>
+    <label class="sw3"><span>Zachowaj odstępy<br><span class="soft">Z karty „Sadzenie”</span></span><input type="checkbox" role="switch" data-i="apart"></label>
+    <button class="danger" data-b="clear">Wyczyść rabatę</button></div>`;
+
+  /* ---------- Rzut ---------- */
+  const raw = (x, y, z = 0) => { const a = x - W / 2, b = y - H / 2, c = Math.cos(yaw), s = Math.sin(yaw), u = a * c - b * s, v = -(a * s + b * c), t = CAM + v * CE - z * SE; return [u / t, -(v * SE + z * CE) / t, t]; };
+  const P = (x, y, z = 0) => { const p = raw(x, y, z); return [OX + p[0] * F, OY + p[1] * F, F / p[2]]; };
+  const ground = (X, Y) => { const sx = (X - OX) / F, sy = -(Y - OY) / F, v = sy * CAM / (SE - sy * CE), u = sx * (CAM + v * CE), c = Math.cos(yaw), s = Math.sin(yaw); return [u * c - v * s + W / 2, -u * s - v * c + H / 2]; };
+  const ring = d => bed.shape === 'oval' ? Array.from({ length: 48 }, (_, i) => { const a = i / 48 * Math.PI * 2; return [W / 2 + Math.cos(a) * (W / 2 + d), H / 2 + Math.sin(a) * (H / 2 + d)]; }) : [[-d, -d], [W + d, -d], [W + d, H + d], [-d, H + d]];
+  function fit() { if (!bed) return; dpr = Math.min(devicePixelRatio || 1, 2.5); const r = q('.stage3').getBoundingClientRect(); vw = r.width; vh = r.height; for (const c of [cv, base, scene]) { c.width = Math.round(vw * dpr); c.height = Math.round(vh * dpr); } scale(); }
+  function scale() {
+    const top = 130, bot = 22, side = 12; let x0 = 9, x1 = -9, y0 = 9, y1 = -9; const see = (x, y, z) => { const p = raw(x, y, z); x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); };
+    for (const [x, y] of ring(8)) for (const z of [-DEEP, 45]) see(x, y, z); for (const p of pieces) { const a = ART[p.m]; see(p.x, p.y, a.H * 1.02 * growOf(p.s)); }
+    F = Math.min((vw - side * 2) / (x1 - x0), (vh - top - bot) / (y1 - y0)); OX = vw / 2 - (x0 + x1) / 2 * F; OY = top + (vh - top - bot) / 2 - (y0 + y1) / 2 * F; stale = fresh = dirty = true;
+  }
+  const poly = (c, pts) => { c.beginPath(); pts.forEach((p, i) => c[i ? 'lineTo' : 'moveTo'](p[0], p[1])); c.closePath(); };
+  function drawBase() {
+    const turning = yaw !== yawTo; // w czasie obrotu mniej grudek i prosty cień, pełny rysunek po zatrzymaniu
+    const c = bg, O = ring(8), I = ring(0), n = O.length, oval = n > 4; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, vw, vh);
+    c.save(); if (!turning) c.filter = 'blur(14px)'; c.fillStyle = turning ? '#1b514222' : '#1b514255'; poly(c, O.map(([x, y]) => { const p = P(x, y, -DEEP); return [p[0] + 8, p[1] + 14]; })); c.fill(); c.restore();
+    const E = I.map(p => P(...p)), ys = E.map(p => p[1]), soil = c.createLinearGradient(0, Math.min(...ys), 0, Math.max(...ys)); soil.addColorStop(0, '#4a3427'); soil.addColorStop(1, '#3a271c'); c.fillStyle = soil; poly(c, E); c.fill();
+    c.save(); c.clip(); for (const [x, y, s, t, rot] of turning ? clods.slice(0, 900) : clods) { const p = P(x, y), k = s * p[2]; c.fillStyle = t < .42 ? '#23150e66' : t < .8 ? '#6a4b3870' : t < .97 ? '#83624a75' : '#b9a08a80'; c.beginPath(); c.ellipse(p[0], p[1], k, k * .66, rot * .3, 0, 7); c.fill(); } c.restore();
+    const wood = (pts, l, seed, a, b) => { c.fillStyle = hsl(31, 42, l); poly(c, pts); c.fill(); if (oval || turning) { c.strokeStyle = c.fillStyle; c.lineWidth = .8; c.stroke(); return; } c.save(); c.clip(); const r = R3.rnd(seed); for (let i = 0; i < 16; i++) { const t = r(), A = [a[0][0] + (a[1][0] - a[0][0]) * t, a[0][1] + (a[1][1] - a[0][1]) * t], B = [b[0][0] + (b[1][0] - b[0][0]) * t, b[0][1] + (b[1][1] - b[0][1]) * t]; c.strokeStyle = hsl(27, 40, l - 9 + r() * 13); c.globalAlpha = .4; c.lineWidth = .5 + r() * 1.1; c.beginPath(); c.moveTo(...A); c.quadraticCurveTo((A[0] + B[0]) / 2, (A[1] + B[1]) / 2 + (r() - .5) * 3, ...B); c.stroke(); } c.restore(); };
+    const edges = O.map((o, i) => { const j = (i + 1) % n, a = P(...o, RIM), b = P(...O[j], RIM), e = P(...o, -DEEP); return { i, j, a, b, d: raw((o[0] + O[j][0]) / 2, (o[1] + O[j][1]) / 2)[2], front: (b[0] - a[0]) * (e[1] - a[1]) - (b[1] - a[1]) * (e[0] - a[0]) < 0, l: 46 + 10 * Math.abs(b[0] - a[0]) / (Math.abs(b[0] - a[0]) + Math.abs(b[1] - a[1]) + .01) }; }).sort((a, b) => b.d - a.d);
+    for (const { i, j, front } of edges) if (!front) { const a = P(...I[i], RIM), b = P(...I[j], RIM), d = P(...I[j]), e = P(...I[i]); wood([a, b, d, e], 48, i + 1, [a, e], [b, d]); }
+    for (const { i, j, a, b, front, l } of edges) if (front) { const d = P(...O[j], -DEEP), e = P(...O[i], -DEEP); wood([a, b, d, e], l, i + 9, [a, e], [b, d]); const m = P(...O[i], -9), k = P(...O[j], -9); c.strokeStyle = '#4a2f1a88'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(m[0], m[1]); c.lineTo(k[0], k[1]); c.stroke(); }
+    for (const { i, j, a, b } of edges) { const d = P(...I[j], RIM), e = P(...I[i], RIM); wood([a, b, d, e], 68, i + 20, [a, e], [b, d]); if (!oval) { c.strokeStyle = '#6b452655'; c.lineWidth = .8; poly(c, [a, b, d, e]); c.stroke(); } }
+    stale = false;
+  }
+
+  /* ---------- Rośliny ---------- */
+  // Jedno miejsce z planu to jedna roślina albo grupa n sztuk, ułożona tak samo jak w widoku z góry.
+  const born = new Map(), hash = s => { let h = 7; for (const c of s) h = h * 31 + c.charCodeAt(0) | 0; return Math.abs(h); };
+  function spread(s) {
+    const p = who(s), gap = gapAt(s), R = sizeOf(s) / 2 - gap / 2, n = Math.min(s.n, 60), h = hash(s.id), m = R3.modelOf(p), color = p.color;
+    return Array.from({ length: n }, (_, i) => { const d = n < 2 ? 0 : n < 5 ? R : R * Math.sqrt((i + .5) / (n - .5)), a = n < 5 ? i * 2 * Math.PI / n : i * 2.39996; return { s, m, color, v: (h + i * 7) % 4, k: (.9 + (h * (i + 3) % 97) / 97 * .2) * growOf(s), x: s.x + Math.cos(a) * d, y: s.y + Math.sin(a) * d }; });
+  }
+  const rebuild = () => { pieces = spots.filter(who).flatMap(spread); fresh = dirty = true; };
+  const inside = (x, y, m = 7) => bed.shape === 'oval' ? Math.hypot((x - W / 2) / (W / 2 - m), (y - H / 2) / (H / 2 - m)) < 1 : x > m && y > m && x < W - m && y < H - m;
+  const free = s => spots.every(o => !who(o) || (apart ? !missing(s, o) : Math.hypot(o.x - s.x, o.y - s.y) >= 78 / Math.sqrt(dens)));
+  // Drobne cebule pędzel sadzi od razu w grupach po 7, bo tak rosną i wyglądają najlepiej.
+  const make = (p, x, y, one) => ({ id: uid(), plant: p.id || '', species: p.species || '', x: Math.round(x), y: Math.round(y), n: !one && gapOf(p) <= 20 ? 7 : 1, ...(grow !== 1 ? { size: grow } : {}) });
+  function put(p, x, y, one) {
+    if (spots.length >= LIMIT) { full = true; return 0; } if (!inside(x, y)) return 0; const s = make(p, x, y, one); if (!free(s)) return 0;
+    spots.push(s); if (!still) born.set(s.id, performance.now() + Math.random() * 120); pieces.push(...spread(s)); fresh = dirty = true; return 1;
+  }
+  const pick3 = () => { const a = [...sel.values()]; return a[Math.floor(Math.random() * a.length)]; };
+  function dab(x, y) {
+    const R = brush / 2;
+    if (tool === 'gumka') { const hit = new Set(pieces.filter(p => Math.hypot(p.x - x, p.y - y) < R).map(p => p.s)); if (hit.size) { spots = spots.filter(s => !hit.has(s)); rebuild(); } return; }
+    for (let i = 0; i < 22; i++) { const a = Math.random() * 6.283, d = Math.sqrt(Math.random()) * R; put(pick3(), x + Math.cos(a) * d, y + Math.sin(a) * d); }
+  }
+  function stroke(x, y) { const st = brush * .22; if (!last) { dab(x, y); last = [x, y]; } else { const d = Math.hypot(x - last[0], y - last[1]); for (let t = st; t <= d; t += st) dab(last[0] + (x - last[0]) * t / d, last[1] + (y - last[1]) * t / d); if (d >= st) last = [x, y]; } count(); }
+  const same = (a, b) => a.length === b.length && a.every((s, i) => s === b[i]);
+  // Koniec ruchu: zapamiętaj poprzedni stan do cofnięcia i zapisz rabatę.
+  function commit(before) {
+    if (same(before, spots)) return; past.push(before); if (past.length > 40) past.shift(); store(); scaleIfTall();
+  }
+  function store() { const id = bed.id, now = spots.slice(); count(); saving = saving.then(() => { const b = items.get(id); if (b && !b.deleted) return setSpots(b, now); }).catch(fail); }
+  const tallest = () => pieces.reduce((a, p) => Math.max(a, ART[p.m].H * growOf(p.s)), 0);
+  let tall = 0; function scaleIfTall() { const t = tallest(); if (t !== tall) { tall = t; scale(); } }
+  let ht; const say = t => { const h = q('.hint3'); h.textContent = t; h.classList.add('on'); clearTimeout(ht); ht = setTimeout(() => h.classList.remove('on'), 3200); };
+  const spot = e => { const r = cv.getBoundingClientRect(); return ground(e.clientX - r.left, e.clientY - r.top); };
+  let before = null;
+  function press(e) {
+    if (e.button || down !== false) return; const [x, y] = cursor = spot(e); full = false; q('.hint3').classList.remove('on');
+    if (tool !== 'gumka' && !sel.size) return say('Najpierw wybierz roślinę z palety.');
+    before = spots.slice(); auto = false;
+    if (tool === 'maluj' || tool === 'gumka') { try { cv.setPointerCapture(e.pointerId); } catch {} down = e.pointerId; last = null; stroke(x, y); return; }
+    if (!inside(x, y, 0)) return;
+    if (tool === 'jedna') { const p = pick3(); if (!put(p, x, y, true) && !full) say(inside(x, y) ? `Za blisko. ${p.name} potrzebuje około ${Math.round(gapOf(p) * grow)} cm.` : 'Za blisko krawędzi rabaty.'); }
+    else { for (let i = 0; i < 3000 && !full; i++) put(pick3(), Math.random() * W, Math.random() * H); if (same(before, spots) && !full) say('Nie ma już wolnego miejsca dla tych roślin.'); }
+    if (full) tooMany(); commit(before);
+  }
+  const tooMany = () => say(`Na jednej rabacie zmieści się najwyżej ${LIMIT} miejsc.`);
+  function move(e) { const l = down === e.pointerId && e.getCoalescedEvents ? e.getCoalescedEvents() : []; for (const p of l.length ? l : [e]) { cursor = spot(p); if (down === e.pointerId) stroke(...cursor); } dirty = true; }
+  function lift(e) { if (down !== false && e.pointerId === down) { down = false; last = null; if (full) tooMany(); commit(before); } if (e.pointerType !== 'mouse') cursor = null; dirty = true; }
+
+  /* ---------- Panel ---------- */
+  function count() { const n = spots.filter(who).reduce((a, s) => a + s.n, 0); q('.num3').innerHTML = `<b>${esc(bed.name)}</b><span>${n ? `${n} ${plural(n, 'roślina', 'rośliny', 'roślin')}` : 'pusta'}, ${metres(W)} × ${metres(H)} m</span>`; q('[data-b=undo]').disabled = !past.length; q('[data-b=clear]').disabled = !spots.length;
+    const m = new Map(); for (const s of spots) if (who(s)) m.set(keyOf(s), (m.get(keyOf(s)) || 0) + s.n); for (const b of el.querySelectorAll('.pal3 button')) b.querySelector('em').textContent = m.get(b.dataset.k) || '–'; }
+  const thing = c => ({ name: c.name, species: c.id, group: c.group, color: c.color, planned: true }), kOf = p => p.id || 'g:' + p.species;
+  const mine = () => plants().filter(p => p.group !== 'trawnik');
+  function offer() {
+    if (set !== 'moje') return CATALOG.filter(c => inSet(c.group, set)).sort(byName).map(thing);
+    const a = mine(), have = new Set(a.map(kOf)); for (const s of spots) { const p = who(s); if (p && !have.has(kOf(p))) { have.add(kOf(p)); a.push(p); } } return a;
+  }
+  let icons = new Map(), queue = [], ticking = 0, auto = false; // auto: roślina wybrana za użytkownika, znika przy pierwszym własnym wyborze
+  function palette() {
+    const a = offer(), sets = SETS.filter(([k]) => k !== 'moje' || a.length || mine().length || spots.length);
+    q('.sets3').innerHTML = sets.map(([k, n]) => `<button data-set="${k}" aria-pressed="${k === set}">${n}</button>`).join('');
+    q('.pal3').innerHTML = a.map(p => `<button data-k="${esc(kOf(p))}" aria-pressed="${sel.has(kOf(p))}"><i></i><b>${esc(p.name)}</b><em></em></button>`).join(''); q('.pal3').scrollLeft = 0;
+    queue = queue.filter(x => !x.btn); [...q('.pal3').children].forEach((btn, i) => { const p = a[i], key = R3.modelOf(p) + p.color; if (icons.has(key)) btn.firstChild.append(copy(icons.get(key))); else queue.push({ btn, p, key }); }); tick(); count();
+  }
+  const copy = c => { const d = document.createElement('canvas'); d.width = c.width; d.height = c.height; d.getContext('2d').drawImage(c, 0, 0); return d; };
+  // Obrazki roślin powstają po jednym, żeby palec i pędzel reagowały bez zacięć.
+  function tick() { if (!ticking) ticking = setTimeout(() => { ticking = 0; const x = queue.shift(); if (!x || !bed) return; if (x.btn) { if (x.btn.isConnected) { if (!icons.has(x.key)) icons.set(x.key, makeIcon(x.p)); x.btn.firstChild.append(copy(icons.get(x.key))); } } else R3.sprite(x.m, x.v, x.color); if (queue.length) tick(); }, 12); }
+  function makeIcon(p) { const c = document.createElement('canvas'), m = R3.modelOf(p), s = R3.sprite(m, 0, p.color); c.width = c.height = 144; if (!s) return c; const k = Math.min(134 / s.c.width, 134 / s.c.height), x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(s.c, 72 - s.c.width * k / 2, 140 - s.c.height * k, s.c.width * k, s.c.height * k); if (!sel.has(kOf(p)) && !pieces.some(y => y.m === m)) R3.release(s.key); return c; }
+  const warm = p => { const m = R3.modelOf(p); for (let v = 0; v < 4; v++) queue.unshift({ m, v, color: p.color }); tick(); };
+  function ui() {
+    for (const b of q('.tools3').children) b.setAttribute('aria-pressed', b.dataset.t === tool); for (const b of q('.pal3').children) b.setAttribute('aria-pressed', sel.has(b.dataset.k));
+    q('.panel3 header span').textContent = sel.size > 1 ? `Mieszasz: ${sel.size}` : sel.size ? [...sel.values()][0].name : 'Nic nie wybrano';
+    const [z, a, b] = el.querySelectorAll('.range3 output'); z.textContent = Math.round(grow * 100) + '%'; q('[data-i=grow]').value = grow * 100; a.textContent = brush + ' cm'; b.textContent = `do ${dens} / m²`; q('[data-i=brush]').value = brush; q('[data-i=dens]').value = dens; q('[data-l=dens]').hidden = apart; q('[data-i=apart]').checked = apart; dirty = true;
+  }
+  function click(e) {
+    const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+    if (d.t) { tool = d.t; ui(); if (tool === 'wypelnij') say('Dotknij rabaty, żeby ją wypełnić.'); }
+    else if (d.turn) { yawTo += d.turn * Math.PI / 6; if (still) yaw = yawTo; scale(); }
+    else if (d.set) { set = d.set; palette(); ui(); q(`[data-set="${set}"]`).focus(); }
+    else if (d.k) { if (auto && !sel.has(d.k)) sel.clear(); auto = false; if (!sel.delete(d.k)) { const p = offer().find(p => kOf(p) === d.k); sel.set(d.k, p); warm(p); } if (tool === 'gumka') tool = 'maluj'; ui(); }
+    else if (d.b === 'close') leave3d(bed.id);
+    else if (d.b === 'undo' && past.length) { spots = past.pop(); rebuild(); scaleIfTall(); store(); }
+    else if (d.b === 'clear' && spots.length) { const was = spots; spots = []; rebuild(); commit(was); say('Rabata wyczyszczona. Możesz to cofnąć.'); }
+  }
+  function slide(e) { const i = e.target.dataset.i; if (i === 'apart') apart = e.target.checked; else if (i === 'grow') grow = e.target.value / 100; else if (i === 'brush') brush = +e.target.value; else if (i === 'dens') dens = +e.target.value; ui(); }
+
+  /* ---------- Klatka ---------- */
+  function drawScene(now) {
+    let busy = false; sg.setTransform(1, 0, 0, 1, 0, 0); sg.clearRect(0, 0, scene.width, scene.height); sg.drawImage(base, 0, 0); sg.setTransform(dpr, 0, 0, dpr, 0, 0); sg.imageSmoothingQuality = 'high';
+    const l = []; for (const p of pieces) { const t = born.get(p.s.id); let s = 1; if (t !== undefined) { const a = Math.min(1, Math.max(0, (now - t) / 480)); if (a < 1) busy = true; s = a <= 0 ? 0 : 1 + 2.2 * (a - 1) ** 3 + 1.2 * (a - 1) ** 2; } if (s > 0) { const im = R3.sprite(p.m, p.v, p.color); if (im) { const o = P(p.x, p.y); l.push([im, o, o[2] * p.k * s]); } } }
+    if (!busy) born.clear(); l.sort((a, b) => a[1][2] - b[1][2]);
+    const paint = (im, o, z) => { const k = z / im.res; sg.drawImage(im.c, o[0] - im.ax * k, o[1] - im.ay * k, im.c.width * k, im.c.height * k); };
+    sg.save(); poly(sg, ring(0).map(p => P(...p))); sg.clip(); sg.globalAlpha = .42; for (const [im, o, z] of l) paint(im.sh, o, z); sg.restore(); for (const [im, o, z] of l) paint(im, o, z); return busy;
+  }
+  function frame(now) {
+    if (!bed) return; loop = requestAnimationFrame(frame);
+    if (Math.abs(yawTo - yaw) > .002) { yaw += (yawTo - yaw) * .16; if (Math.abs(yawTo - yaw) <= .002) yaw = yawTo; scale(); }
+    if (!dirty || !vw) return; dirty = false; if (stale) { drawBase(); fresh = true; } if (fresh) { fresh = drawScene(now); if (fresh) dirty = true; }
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); g.drawImage(scene, 0, 0);
+    if (cursor && (tool === 'maluj' || tool === 'gumka') && inside(...cursor, -40)) { g.setTransform(dpr, 0, 0, dpr, 0, 0); poly(g, Array.from({ length: 48 }, (_, i) => P(cursor[0] + Math.cos(i / 48 * 6.283) * brush / 2, cursor[1] + Math.sin(i / 48 * 6.283) * brush / 2))); g.fillStyle = tool === 'gumka' ? '#ffffff30' : '#8be07a30'; g.fill(); g.lineWidth = 2.5; g.strokeStyle = tool === 'gumka' ? '#fff' : '#9cf08a'; g.stroke(); }
+  }
+
+  function build() {
+    el = document.createElement('div'); el.id = 'b3'; el.hidden = true; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Rabata w 3D'); el.innerHTML = HTML; document.body.append(el);
+    cv = q('canvas'); g = cv.getContext('2d'); base = document.createElement('canvas'); bg = base.getContext('2d'); scene = document.createElement('canvas'); sg = scene.getContext('2d');
+    cv.addEventListener('pointerdown', press); cv.addEventListener('pointermove', move); cv.addEventListener('pointerup', lift); cv.addEventListener('pointercancel', lift); cv.addEventListener('pointerleave', () => { if (down === false) { cursor = null; dirty = true; } });
+    el.addEventListener('click', click); el.addEventListener('input', slide); el.addEventListener('keydown', e => { if (e.key === 'Escape' && bed) leave3d(bed.id); }); new ResizeObserver(fit).observe(q('.stage3'));
+  }
+  function open(id) {
+    const b = items.get(id); if (!b || b.deleted || b.type !== 'bed') return false; if (!R3.ready()) return false; if (!el) build();
+    bed = b; W = b.w; H = b.h; CAM = Math.max(620, 2.2 * Math.max(W, H)); spots = (b.spots || []).slice(); past = []; sel = new Map(); born.clear(); down = false; cursor = null; tool = 'maluj'; tall = 0; queue = [];
+    yaw = yawTo = innerWidth < 700 && W > H ? -1.12 : -.45; const r = R3.rnd(7), n = Math.min(9000, Math.round(W * H * .093)), big = Math.max(1, Math.sqrt(W * H * .093 / n)); clods = Array.from({ length: n }, () => [r() * W, r() * H, (.5 + r() * r() * 2.6) * big, r(), r() * 3]);
+    el.hidden = false; document.body.classList.add('b3-on'); for (const x of document.body.children) if (x !== el && x.id !== 'toast' && x.id !== 'dlg') x.inert = true;
+    rebuild(); tall = tallest(); grow = 1; set = mine().length || spots.length ? 'moje' : 'bylina'; cv.setAttribute('aria-label', `Rabata ${b.name}. Maluj po niej palcem albo myszą.`);
+    const first = offer()[0]; auto = !!first; if (first) sel.set(kOf(first), first); palette(); ui(); if (first) warm(first); fit(); cancelAnimationFrame(loop); loop = requestAnimationFrame(frame); q('[data-b=close]').focus({ preventScroll: true }); if (!spots.length) say('Wybierz rośliny z palety i maluj po ziemi.'); return true;
+  }
+  function close() { if (!bed) return; if (down !== false) { down = false; commit(before); } bed = null; el.hidden = true; cancelAnimationFrame(loop); document.body.classList.remove('b3-on'); for (const x of document.body.children) x.inert = false; return saving; }
+  return { open, close };
+})();
