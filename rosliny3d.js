@@ -300,16 +300,20 @@ function makeGpu() {
 }
 // Macierz rzutu równoległego: wiersze to osie ekranu, zakresy to okno widoku.
 const ortho = (x, y, z, b) => { const row = (a, lo, hi) => { const k = 2 / (hi - lo); return [a[0] * k, a[1] * k, a[2] * k, -(hi + lo) / (hi - lo)]; }, r = [row(x, b[0], b[1]), row(y, b[2], b[3]), row(z, b[4], b[5]), [0, 0, 0, 1]]; return new Float32Array([0, 1, 2, 3].flatMap(i => r.map(q => q[i]))); };
-const SX = [1, 0, 0], SY = [0, SE, CE], EYE = [0, -CE, SE], LX = norm(cross([0, 0, 1], SUN)), LY = cross(SUN, LX);
+const SX = [1, 0, 0], camera = (el, sun) => { const lx = norm(cross([0, 0, 1], sun)); return { SY: [0, sin(el), cos(el)], EYE: [0, -cos(el), sin(el)], SUN: sun, LX: lx, LY: cross(sun, lx) }; };
+// SIDE to widok rabaty 3D. ABOVE to plan: prawie z góry, światło z lewego tylnego rogu.
+const SIDE = camera(EL, SUN), ABOVE = camera(66 * PI / 180, norm([-.6, .42, 1]));
 const span = (a, data, f = q => q) => { let lo = 1e9, hi = -1e9; for (let i = 0; i < data.length; i += 9) { const p = f([data[i], data[i + 1], data[i + 2]]), d = p[0] * a[0] + p[1] * a[1] + p[2] * a[2]; if (d < lo) lo = d; if (d > hi) hi = d; } return [lo - .6, hi + .6]; };
 const SPR = {};
 const modelOf = p => Object.hasOwn(ART, p.species) ? p.species : SIMILAR[p.group] || 'aster';
 // Duże rośliny dostają mniejszą rozdzielczość i dwie odmiany zamiast czterech.
 const big = id => ART[id].H > 90 || ART[id].R > 44;
 const release = key => { const s = SPR[key]; if (s) { s.c.width = s.sh.c.width = 0; delete SPR[key]; } };
-function sprite(id, v, color) {
-  if (big(id)) v %= 2; const own = CATALOG.find(c => c.id === id).color, col = /^#[0-9a-f]{6}$/i.test(color || '') ? color.toLowerCase() : own, key = id + v + col; if (SPR[key]) return SPR[key];
-  const g = gpu(); if (!g) return null; const S = min(4, 640 / (ART[id].H * .8 + ART[id].R)); K = hsl(col); TINT = null;
+// above: obrazek na plan, wyśrodkowany, z miękkim cieniem i bez zapisywania w pamięci.
+function sprite(id, v, color, above) {
+  const { SY, EYE, SUN, LX, LY } = above ? ABOVE : SIDE;
+  if (big(id)) v %= 2; const own = CATALOG.find(c => c.id === id).color, col = /^#[0-9a-f]{6}$/i.test(color || '') ? color.toLowerCase() : own, key = id + v + col; if (!above && SPR[key]) return SPR[key];
+  const g = gpu(); if (!g) return null; const S = above ? min(5, 330 / (ART[id].H * .4 + ART[id].R * 2)) : min(4, 640 / (ART[id].H * .8 + ART[id].R)); K = hsl(col); TINT = null;
   if (!ART[id].any && col !== own) { const o = hsl(own); TINT = [K[0] - o[0], min(2, K[1] / max(5, o[1])), K[2] - o[2]]; }
   buf = []; T = ID; ART[id].draw(rnd(v * 977 + id.length * 131 + id.charCodeAt(0)), v); const data = new Float32Array(buf), n = data.length / 9; buf = [];
   const { cv, gl, main, flat, fb, N } = g, back = times(EYE, -1), sunBack = times(SUN, -1), L = ortho(LX, LY, sunBack, [...span(LX, data), ...span(LY, data), ...span(sunBack, data)]);
@@ -317,6 +321,7 @@ function sprite(id, v, color) {
   gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, N, N); gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(flat.p); gl.uniformMatrix4fv(flat.u('V'), false, L); gl.uniform1f(flat.u('drop'), 0); gl.drawArrays(gl.TRIANGLES, 0, n); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   const shot = (box, res, blur, draw) => { const w = Math.ceil((box[1] - box[0]) * res), h = Math.ceil((box[3] - box[2]) * res), k = min(SS, cv.width / w, cv.height / h), W2 = Math.round(w * k), H2 = Math.round(h * k), pad = blur * 3; gl.viewport(0, 0, W2, H2); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); draw(ortho(SX, SY, back, box)); const c = document.createElement('canvas'); c.width = w + pad * 2; c.height = h + pad * 2; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; if (blur) x.filter = `blur(${blur}px)`; x.drawImage(cv, 0, cv.height - H2, W2, H2, pad, pad, w, h); return { c, res, ax: -box[0] * res + pad, ay: box[3] * res + pad }; };
   const z = span(back, data), body = shot([...span(SX, data), ...span(SY, data), ...z], S, 0, V => { gl.useProgram(main.p); gl.uniformMatrix4fv(main.u('V'), false, V); gl.uniformMatrix4fv(main.u('L'), false, L); gl.uniform3fv(main.u('sun'), SUN); gl.uniform3fv(main.u('eye'), EYE); gl.uniform2f(main.u('R'), ART[id].R, ART[id].H); gl.drawArrays(gl.TRIANGLES, 0, n); });
+  if (above) { const c = document.createElement('canvas'), q = 9, x = c.getContext('2d'); c.width = body.c.width + q * 2; c.height = body.c.height + q * 2; x.shadowColor = '#140a04b0'; x.shadowBlur = 7; x.shadowOffsetX = 4; x.shadowOffsetY = 5; x.drawImage(body.c, q, q); return { c, w: c.width / S, h: c.height / S }; }
   const drop = p => [p[0] - SUN[0] * p[2] / SUN[2], p[1] - SUN[1] * p[2] / SUN[2], 0];
   body.sh = shot([...span(SX, data, drop), ...span(SY, data, drop), -400, 400], 1.5, 2, V => { gl.useProgram(flat.p); gl.uniformMatrix4fv(flat.u('V'), false, V); gl.uniform3fv(flat.u('sun'), SUN); gl.uniform1f(flat.u('drop'), 1); gl.drawArrays(gl.TRIANGLES, 0, n); }); body.tri = n / 3; body.key = key;
   return SPR[key] = body;

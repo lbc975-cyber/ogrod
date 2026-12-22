@@ -226,20 +226,18 @@ function planting(id) {
 let part = '';
 const signsFor = (k, p, s) => PARTS[k][1].filter(x => p.group === 'trawnik' ? ['susza', 'przelanie', 'zbita', 'rdza'].includes(x) : (!PROBLEMS[x][3] || PROBLEMS[x][3].includes(p.species)) && (x !== 'niekwitnie' || !s || s.bloom.length));
 function assistant(p, s) {
-  const chip = k => !signsFor(k, p, s).length ? '' : `<button class="part" data-act="part" data-k="${k}" aria-pressed="${part === k}">${PARTS[k][0]}</button>`, on = k => part === k || part === 'cala' ? 'on' : '';
-  const leaf = (x, y, r) => `<path d="M0 0C10-15 32-18 46-4 32 10 12 12 0 0z" transform="translate(${x} ${y}) rotate(${r})"/>`;
-  const flower = (x, y, k) => `<g transform="translate(${x} ${y}) scale(${k})">${[0, 72, 144, 216, 288].map(r => `<ellipse cy="-13" rx="9" ry="13" transform="rotate(${r})"/>`).join('')}<circle r="7" fill="#f6cf5f"/></g>`;
+  const chip = k => !signsFor(k, p, s).length ? '' : `<button class="part" data-act="part" data-k="${k}" aria-pressed="${part === k}">${PARTS[k][0]}</button>`;
+  // Obrazek ma siedem klatek obok siebie: cała roślina i sześć osobnych części.
+  const W = 479, H = 917, frame = i => `<svg width="${W}" height="${H}" viewBox="${i * W} 0 ${W} ${H}"><image href="ikony/zdrowie.webp" width="${W * 7}" height="${H}"/></svg>`, no = ['', 'kwiaty', 'liscie', 'lodygi', 'ziemia', 'korzenie', 'szkodniki'].indexOf(part);
+  const zone = (k, inner) => `<g data-act="part" data-k="${k}">${inner}</g>`;
   const list = part && signsFor(part, p, s);
   return `<section class="doc"><p class="say">Co na roślinie wygląda źle? Wskaż część na rysunku lub wybierz z listy.</p>
     <div class="body"><div>${['kwiaty', 'liscie', 'lodygi', 'cala'].map(chip).join('')}</div>
-    <svg viewBox="0 0 150 300" class="${part ? 'picked' : ''}" aria-hidden="true">
-      <g data-act="part" data-k="lodygi" class="${on('lodygi')}" fill="none" stroke="#4d9a68" stroke-width="7" stroke-linecap="round"><path d="M75 196C73 150 78 110 74 52M75 150C62 128 48 112 38 96M76 128C90 112 102 100 112 82"/></g>
-      <g data-act="part" data-k="liscie" class="${on('liscie')}" fill="#6dbb84">${leaf(75, 172, -18)}${leaf(74, 160, 198)}${leaf(76, 108, 12)}${leaf(74, 92, 170)}</g>
-      <g data-act="part" data-k="kwiaty" class="${on('kwiaty')}" fill="#ee8fa6">${flower(74, 40, 1.15)}${flower(34, 88, .8)}${flower(116, 74, .85)}</g>
-      <path d="M28 196h94l-11 96H39z" fill="#dd8d66"/>
-      <g data-act="part" data-k="ziemia" class="${on('ziemia')}" fill="#6b4c3b"><path d="M36 204h78l-9 80H45z"/></g>
-      <g data-act="part" data-k="korzenie" class="${on('korzenie')}" fill="none" stroke="#f1d9b8" stroke-width="4" stroke-linecap="round"><path stroke="#0000" stroke-width="26" d="M75 206v62"/><path d="M75 200v70M75 216c-10 6-18 14-20 30M75 222c11 6 17 15 19 32M75 242c-5 6-8 12-9 24M75 246c5 5 8 10 9 18"/></g>
-      <g data-act="part" data-k="szkodniki" class="${on('szkodniki')}"><circle cx="112" cy="176" r="17" fill="#0000"/><ellipse cx="112" cy="176" rx="9" ry="7" fill="#8a6a3a"/><path d="M112 169v14M120 172l5-4M121 178l6 1M104 172l-5-4M103 178l-6 1" stroke="#3c2723" stroke-width="2" stroke-linecap="round"/><circle cx="112" cy="168" r="3.500" fill="#3c2723"/></g>
+    <svg viewBox="0 0 ${W} ${H}" class="${no > 0 ? 'picked' : ''}" aria-hidden="true">
+      <g class="whole">${frame(0)}</g>${no > 0 ? `<g class="hot">${frame(no)}</g>` : ''}
+      <g class="zones">${zone('ziemia', '<path d="M40 530H412L372 915H78z"/>')}${zone('korzenie', '<path d="M225 580C120 590 95 660 120 740S180 820 225 820 320 800 340 740 330 590 225 580z"/>')}
+      ${zone('liscie', '<path d="M90 400Q220 330 390 350L440 520 340 590H100Z"/>')}${zone('lodygi', '<path class="line" d="M208 150V420M100 235L160 440M365 285L275 460M123 403L180 500M292 404L245 510"/>')}
+      ${zone('kwiaty', [[205, 102, 90], [77, 184, 72], [398, 239, 76], [190, 339, 60], [73, 335, 34], [323, 335, 34]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join(''))}${zone('szkodniki', '<rect x="285" y="445" width="160" height="80" rx="34"/>')}</g>
     </svg><div>${['szkodniki', 'ziemia', 'korzenie'].map(chip).join('')}</div></div>
     ${list ? `<p class="say" id="odp">${list.length ? 'Który opis pasuje najlepiej?' : 'Nie mam tu typowych objawów dla tej rośliny. Wybierz inną część.'}</p><div class="signs">${list.map(k => `<button data-act="diag" data-id="${esc(p.id)}" data-k="${k}"><strong>${PROBLEMS[k][0]}</strong>${PROBLEMS[k][1]}</button>`).join('')}</div>` : ''}
     <p class="soft">To podpowiedź na podstawie objawów, nie pewna diagnoza. Podobne objawy mogą mieć różne przyczyny.</p></section>`;
@@ -463,7 +461,9 @@ function clean(i) {
   if (o.type === 'plant') { if (!o.name) return null; o.color = /^#[0-9a-f]{6}$/i.test(i.color) ? i.color : '#c9568c'; o.bloom ||= []; if (!GROUPS[o.group]) o.group = 'bylina'; }
   if (o.type === 'bed') {
     if (!o.name || !Number.isFinite(i.w) || !Number.isFinite(i.h)) return null; const lim = v => Math.round(Math.max(30, Math.min(3000, v)));
-    o.w = lim(i.w); o.h = lim(i.h); o.shape = i.shape === 'oval' ? 'oval' : 'rect'; const str = v => typeof v === 'string' ? v : '';
+    o.w = lim(i.w); o.h = lim(i.h); o.shape = i.shape === 'oval' ? 'oval' : 'rect';
+    if (i.shape === 'free' && Array.isArray(i.pts) && i.pts.length > 3 && i.pts.length <= 60 && i.pts.every(p => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]))) { const a = i.pts.map(p => [Math.max(0, Math.min(o.w, p[0])), Math.max(0, Math.min(o.h, p[1]))]), s = turned(curve(a)); if (Math.abs(s) > 500) { o.shape = 'free'; o.pts = s < 0 ? a.reverse() : a; } }
+    const str = v => typeof v === 'string' ? v : '';
     o.spots = (Array.isArray(i.spots) ? i.spots : []).slice(0, 300).filter(s => s && typeof s.id === 'string' && Number.isFinite(s.x) && Number.isFinite(s.y)).map(s => ({ id: s.id, plant: str(s.plant), species: str(s.species), ...keep(o, s.x, s.y, 1), n: Math.max(1, Math.min(99, Math.round(Number(s.n)) || 1)), ...(Number.isFinite(s.size) && s.size !== 1 ? { size: Math.max(.5, Math.min(2, s.size)) } : {}) }));
   }
   if (o.type === 'entry' && !/^\d{4}-\d\d-\d\d$/.test(o.date) || o.type === 'film' && !/^[\w-]{11}$/.test(o.video) || o.type === 'task' && !(o.text && o.months) || o.type === 'config' && !o.title) return null;
@@ -554,7 +554,43 @@ const layered = (a, b) => EARLY.includes(who(a).species) !== EARLY.includes(who(
 // Ile centymetrów brakuje między dwoma miejscami (0 = odległość wystarcza).
 function missing(a, b) { if (layered(a, b)) return 0; const need = (sizeOf(a) + sizeOf(b)) / 2, d = Math.hypot(a.x - b.x, a.y - b.y); return d < need * .95 ? Math.ceil(need - d) : 0; }
 const clashes = (b, s, all = spotsOf(b)) => all.filter(o => o.id !== s.id).map(o => [o, missing(s, o)]).filter(x => x[1]);
+// Własny kształt rabaty: pts to punkty w cm, przez które biegnie gładka, zamknięta linia (Catmull-Rom).
+const lines = new WeakMap(), turned = o => o.reduce((a, [x, y], i) => { const [p, q] = o[(i + 1) % o.length]; return a + x * q - p * y; }, 0) / 2;
+function curve(pts) {
+  const n = pts.length, o = [], gap = (a, b) => Math.max(.1, Math.sqrt(Math.hypot(a[0] - b[0], a[1] - b[1]))), mix = (a, b, s, e, t) => { const k = (t - s) / (e - s); return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]; };
+  for (let i = 0; i < n; i++) {
+    const [a, b, c, d] = [-1, 0, 1, 2].map(k => pts[(i + k + n) % n]), t1 = gap(a, b), t2 = t1 + gap(b, c), t3 = t2 + gap(c, d);
+    for (let j = 0; j < 7; j++) { const t = t1 + (t2 - t1) * j / 7, A = mix(a, b, 0, t1, t), B = mix(b, c, t1, t2, t), C = mix(c, d, t2, t3, t); o.push(mix(mix(A, B, 0, t2, t), mix(B, C, t1, t3, t), t1, t2, t)); }
+  }
+  return o;
+}
+function outline(b) {
+  if (b.shape === 'free') { let o = lines.get(b.pts); if (!o) lines.set(b.pts, o = curve(b.pts)); return o; }
+  if (b.shape === 'oval') return Array.from({ length: 90 }, (_, i) => [b.w / 2 * (1 + Math.cos(i / 45 * Math.PI)), b.h / 2 * (1 + Math.sin(i / 45 * Math.PI))]);
+  return [[0, 0], [b.w, 0], [b.w, b.h], [0, b.h]];
+}
+// Najbliższy punkt obrysu. d: odległość, dodatnia w środku rabaty; (nx, ny) wskazuje do środka.
+function near(o, x, y) {
+  let best = { d: Infinity }, inn = false;
+  for (let i = 0, j = o.length - 1; i < o.length; j = i++) {
+    const [ax, ay] = o[j], [bx, by] = o[i], dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l)), px = ax + dx * t, py = ay + dy * t, d = Math.hypot(x - px, y - py);
+    if (ay > y !== by > y && x < dx * (y - ay) / dy + ax) inn = !inn; if (d < best.d) best = { d, x: px, y: py, nx: -dy / Math.sqrt(l), ny: dx / Math.sqrt(l), i: j };
+  }
+  if (!inn) best.d = -best.d; return best;
+}
+const boxOf = o => { const xs = o.map(p => p[0]), ys = o.map(p => p[1]), x = Math.min(...xs), y = Math.min(...ys); return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }; };
+const areaOf = b => Math.abs(turned(outline(b))) / 1e4, roundOf = b => outline(b).reduce((a, p, i, o) => { const q = o[(i + 1) % o.length]; return a + Math.hypot(p[0] - q[0], p[1] - q[1]); }, 0);
+const about = b => `${areaOf(b).toLocaleString('pl', { maximumFractionDigits: 1 })} m², obwód ${(roundOf(b) / 100).toLocaleString('pl', { maximumFractionDigits: 1 })} m`;
+const pathOf = o => 'M' + o.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('L') + 'Z';
+// Linie wymiarowe: długość pod rabatą (na wysokości y), szerokość z lewej (w miejscu x). u to centymetry na piksel.
+function measures(x0, y0, w, h, x, y, u) {
+  const e = 5 * u, txt = (tx, ty, v, turn) => `<text transform="translate(${tx} ${ty})${turn ? ' rotate(-90)' : ''} scale(${u})" text-anchor="middle" dy="4.500">${metres(v)} m</text>`;
+  return `<g class="dim"><path d="M${x0} ${y}H${x0 + w}M${x0} ${y - e}v${2 * e}M${x0 + w} ${y - e}v${2 * e}M${x} ${y0}V${y0 + h}M${x - e} ${y0}h${2 * e}M${x - e} ${y0 + h}h${2 * e}"/>${txt(x0 + w / 2, y, w)}${txt(x, y0 + h / 2, h, true)}</g>`;
+}
 function keep(b, x, y, r) {
+  if (b.shape === 'free') {
+    const o = outline(b); let q; for (const m of [r, r * .5, r * .2, 1]) { q = [x, y]; for (let i = 0; i < 6; i++) { const c = near(o, ...q); if (c.d >= m) return { x: Math.round(q[0]), y: Math.round(q[1]) }; q = [c.x + c.nx * (m + .6), c.y + c.ny * (m + .6)]; } } return { x: Math.round(q[0]), y: Math.round(q[1]) };
+  }
   const m = Math.min(r, b.w / 2 - 1, b.h / 2 - 1), cx = b.w / 2, cy = b.h / 2;
   if (b.shape === 'oval') { const k = Math.hypot((x - cx) / (cx - m), (y - cy) / (cy - m)); if (k > 1) { x = cx + (x - cx) / k; y = cy + (y - cy) / k; } }
   else { x = Math.max(m, Math.min(b.w - m, x)); y = Math.max(m, Math.min(b.h - m, y)); }
@@ -576,19 +612,46 @@ const numbers = b => { const m = new Map(); for (const s of spotsOf(b)) { const 
 const badCount = b => spotsOf(b).filter((s, i, all) => clashes(b, s, all).length).length;
 const metres = cm => (cm / 100).toLocaleString('pl');
 
+// Rośliny na planie to modele 3D widziane z góry. Powstają po jednej w tle, a do tego czasu widać prosty rysunek.
+const seen = new Map(), wanted = new Map(); let looking = false, noPics = false;
+const picKey = (p, v) => `${p.species || p.group}|${v}|${p.color}`;
+function fromTop(p, v) { const k = picKey(p, v), x = seen.get(k); if (!x && !noPics && !wanted.has(k)) { wanted.set(k, [p, v]); look(); } return x; }
+async function look() {
+  if (looking) return; looking = true;
+  try {
+    await new Promise(ok => setTimeout(ok, 30)); if (typeof ROSLINY3D !== 'object') await script('rosliny3d.js'); if (!ROSLINY3D.ready()) throw new Error('Brak WebGL2');
+    while (wanted.size) {
+      const [k, [p, v]] = wanted.entries().next().value, x = ROSLINY3D.sprite(ROSLINY3D.modelOf(p), v, p.color, true); if (!x) throw new Error('Nie narysowano rośliny');
+      const file = await new Promise(ok => x.c.toBlob(ok)); seen.set(k, { url: URL.createObjectURL(file), w: x.w, h: x.h }); wanted.delete(k); if (!wanted.size) freshBeds(); await new Promise(ok => setTimeout(ok));
+    }
+  } catch (e) { console.warn(e); noPics = true; wanted.clear(); } looking = false;
+}
+function freshBeds() { if (drag) return; for (const svg of document.querySelectorAll('svg.bed')) { const b = items.get(svg.dataset.of), had = document.activeElement === svg; if (!b) continue; const box = document.createElement('div'); box.innerHTML = bedSvg(b, 'bed' in svg.dataset); const now = box.firstChild; svg.replaceWith(now); if (had) now.focus({ preventScroll: true }); } }
+// Grudki ziemi: jeden mały kafelek powtarzany na całej rabacie.
+const CLODS = (() => { let n = 11; const r = () => (n = n * 16807 % 2147483647) / 2147483647; return Array.from({ length: 330 }, () => { const s = .4 + r() * r() * 2.2, t = r(); return `<ellipse cx="${(r() * 90).toFixed(1)}" cy="${(r() * 90).toFixed(1)}" rx="${s.toFixed(1)}" ry="${(s * .75).toFixed(1)}" fill="${t < .45 ? '#2c1b11' : t < .82 ? '#775541' : t < .985 ? '#8a6952' : '#b39a83'}" opacity="${(.3 + r() * .35).toFixed(2)}"/>`; }).join(''); })();
+
 function bedSvg(b, live) {
-  const { w, h } = b, wide = Math.min(1600, 190 * w / h), min = live && wide > 430 ? wide : 0, u = w / Math.max(min, Math.min(innerWidth - 42, 1034, innerHeight * .62 * w / h)), grid = w > 600 || h > 600 ? 100 : 50, no = numbers(b), all = spotsOf(b), id = 'rab' + ++clipNo;
-  const shape = b.shape === 'oval' ? `<ellipse cx="${w / 2}" cy="${h / 2}" rx="${w / 2}" ry="${h / 2}"/>` : `<rect width="${w}" height="${h}" rx="${Math.min(w, h) * .06}"/>`;
+  const { w, h } = b, wide = Math.min(1600, 190 * w / h), min = live && wide > 430 ? wide : 0, u = w / (Math.max(min, Math.min(innerWidth - 42, 1034, innerHeight * .62 * w / h)) - (live ? 34 : 0)), grid = w > 600 || h > 600 ? 100 : 50, no = numbers(b), all = spotsOf(b), id = 'rab' + ++clipNo;
+  const rim = Math.max(5, Math.min(12, Math.min(w, h) * .045)), pad = rim + 5, oval = b.shape === 'oval', free = b.shape === 'free', way = free && pathOf(outline(b)), side = live ? 30 * u : 0, foot = live ? 28 * u : 0, n1 = x => x.toFixed(1);
+  const shape = (d, attr) => free ? `<path d="${way}" ${attr} ${d ? `${attr.match(/fill="[^"]+"/)[0].replace('fill', 'stroke')} stroke-width="${2 * d}" stroke-linejoin="round"` : ''}/>` : oval ? `<ellipse cx="${w / 2}" cy="${h / 2}" rx="${w / 2 + d}" ry="${h / 2 + d}" ${attr}/>` : `<rect x="${-d}" y="${-d}" width="${w + 2 * d}" height="${h + 2 * d}" rx="${d > 0 ? 3 : 1}" ${attr}/>`;
   let lines = ''; for (let x = grid; x < w; x += grid) lines += `M${x} 0V${h}`; for (let y = grid; y < h; y += grid) lines += `M0 ${y}H${w}`;
+  // Słoje na deskach i łączenia w narożnikach.
+  let grain = ''; if (!oval && !free) { for (const f of [.24, .5, .78]) { const d = rim * f; grain += `M${n1(-d)} ${n1(-d)}H${n1(w + d)}V${n1(h + d)}H${n1(-d)}Z`; } for (const [x, y, sx, sy] of [[0, 0, -1, -1], [w, 0, 1, -1], [w, h, 1, 1], [0, h, -1, 1]]) grain += `M${x} ${y}l${n1(sx * rim)} ${n1(sy * rim)}`; }
   const one = s => {
-    const p = who(s), r = sizeOf(s) / 2, g = gapAt(s), c = esc(p.color), bad = clashes(b, s, all).length; let inside;
-    if (s.n > 1) { const k = Math.min(s.n, 60); inside = Array.from({ length: k }, (_, i) => { const q = k < 5 ? r - g / 2 : (r - g / 2) * Math.sqrt((i + .5) / (k - .5)), a = k < 5 ? i * 2 * Math.PI / k : i * 2.39996; return `<circle cx="${(q * Math.cos(a)).toFixed(1)}" cy="${(q * Math.sin(a)).toFixed(1)}" r="${(g * .34).toFixed(1)}" fill="${c}" stroke="#fff" stroke-width="${g * .06}"/>`; }).join(''); }
+    const p = who(s), r = sizeOf(s) / 2, g = gapAt(s), c = esc(p.color), bad = clashes(b, s, all).length, k = Math.min(s.n, 60), seed = [...s.id].reduce((a, x) => a * 31 + x.charCodeAt(0) | 0, 7) >>> 0;
+    const at = Array.from({ length: k }, (_, i) => { const q = k < 2 ? 0 : k < 5 ? r - g / 2 : (r - g / 2) * Math.sqrt((i + .5) / (k - .5)), a = k < 5 ? i * 2 * Math.PI / k : i * 2.39996; return [q * Math.cos(a), q * Math.sin(a), i]; }).sort((x, y) => x[1] - y[1]);
+    const pics = [fromTop(p, seed % 2), k > 1 ? fromTop(p, (seed + 1) % 2) : 0]; let inside;
+    if (pics[0]) inside = at.map(([x, y, i]) => { const m = pics[i % 2] || pics[0], z = growOf(s) * (.92 + (seed * (i + 3) % 97) / 97 * .16); return `<image href="${m.url}" x="${n1(x - m.w * z / 2)}" y="${n1(y - m.h * z / 2)}" width="${n1(m.w * z)}" height="${n1(m.h * z)}"/>`; }).join('');
+    else if (k > 1) inside = at.map(([x, y]) => `<circle cx="${n1(x)}" cy="${n1(y)}" r="${n1(g * .34)}" fill="${c}"/>`).join('');
     else { const z = r * .74; inside = art(species(p.species)?.art || p.group, p.color).replace('<svg ', `<svg x="${-z}" y="${-z}" width="${2 * z}" height="${2 * z}" `); }
-    const tag = live ? `<g transform="translate(${r * .62} ${-r * .62}) scale(${u})"><circle r="9.500" class="no"/><text text-anchor="middle" dy="4">${no.get(keyOf(s))}</text></g>` : '';
-    return `<g class="sp ${live && pick === s.id ? 'on' : ''} ${bad ? 'bad' : ''} ${p.planned ? 'new' : ''}" data-spot="${esc(s.id)}" transform="translate(${s.x} ${s.y})">${live ? `<circle class="hit" r="${Math.max(r, 22 * u)}"/>` : ''}<circle class="area" r="${r}" fill="${c}"/>${inside}${tag}</g>`;
+    const tag = live ? `<g transform="translate(${n1(r * .72)} ${n1(-r * .72)}) scale(${u})"><circle r="10" class="no"/><text text-anchor="middle" dy="4">${no.get(keyOf(s))}</text></g>` : '';
+    return `<g class="sp ${live && pick === s.id ? 'on' : ''} ${bad ? 'bad' : ''} ${p.planned ? 'new' : ''}" data-spot="${esc(s.id)}" transform="translate(${s.x} ${s.y})">${live ? `<circle class="hit" r="${Math.max(r, 22 * u)}"/>` : ''}<circle class="area" r="${r}"/>${inside}${tag}</g>`;
   };
   const order = spotsOf(b).sort((x, y) => (x.id === pick) - (y.id === pick) || sizeOf(y) - sizeOf(x));
-  return `<svg class="bed" viewBox="0 0 ${w} ${h}" ${live ? `data-bed="${esc(b.id)}" tabindex="0" role="group" aria-label="Rysunek rabaty ${esc(b.name)}. Wybraną roślinę przesuwają strzałki." style="width:min(100%, ${(62 * w / h).toFixed(1)}vh);min-width:${Math.round(min)}px"` : 'aria-hidden="true"'}><clipPath id="${id}">${shape}</clipPath><g class="soil">${shape}</g><g clip-path="url(#${id})"><path class="net" d="${lines}"/>${order.map(one).join('')}</g></svg>`;
+  return `<svg class="bed" viewBox="${-pad - side} ${-pad} ${w + 2 * pad + side} ${h + 2 * pad + foot}" data-of="${esc(b.id)}" ${live ? `data-bed="${esc(b.id)}" tabindex="0" role="group" aria-label="Rysunek rabaty ${esc(b.name)}. Wybraną roślinę przesuwają strzałki." style="width:min(100%, ${(62 * w / h).toFixed(1)}vh);min-width:${Math.round(min)}px"` : 'aria-hidden="true"'}>
+  <defs><linearGradient id="${id}w" x2="1" y2="1"><stop stop-color="#d9a775"/><stop offset=".5" stop-color="#c08a58"/><stop offset="1" stop-color="#a06c40"/></linearGradient><radialGradient id="${id}s" cx=".45" cy=".4" r=".8"><stop stop-color="#604534"/><stop offset="1" stop-color="#432e21"/></radialGradient><pattern id="${id}c" width="90" height="90" patternUnits="userSpaceOnUse">${CLODS}</pattern><clipPath id="${id}">${shape(0, '')}</clipPath></defs>
+  ${shape(rim + 1, 'transform="translate(1.500 3)" fill="#2a201a" opacity=".22"')}${shape(rim, `fill="url(#${id}w)"`)}<path class="grain" d="${grain}"/>${shape(0, `fill="url(#${id}s)"`)}${shape(0, `fill="url(#${id}c)"`)}
+  <g clip-path="url(#${id})"><path class="net" d="${lines}"/>${shape(0, `class="deep" stroke-width="${n1(rim * 1.3)}"`)}${shape(0, `class="deep" stroke-width="${n1(rim * .6)}"`)}</g>${live ? measures(0, 0, w, h, -pad - 15 * u, h + pad + 14 * u, u) : ''}${order.map(one).join('')}</svg>`;
 }
 const gridNote = b => `Kratka ma ${b.w > 600 || b.h > 600 ? 100 : 50} cm`;
 const pieces = n => `${n} ${plural(n, 'sztuka', 'sztuki', 'sztuk')}`;
@@ -606,7 +669,7 @@ function vBed(id) {
   if (!b || b.deleted || b.type !== 'bed') return [title('Plan ogrodu'), empty('Nie ma takiej rabaty', 'Mogła zostać usunięta.', '<a class="btn" href="#/plan">Wróć do planu</a>')];
   const ss = spotsOf(b), s = ss.find(x => x.id === pick), no = numbers(b), bad = badCount(b);
   const legend = [...no].map(([k, n]) => { const all = ss.filter(x => keyOf(x) === k), p = who(all[0]); return `<button data-act="pick" data-k="${esc(k)}" aria-pressed="${!!s && keyOf(s) === k}"><b>${n}</b>${ava(p)}<span><strong>${esc(p.name)}</strong><small>${pieces(all.reduce((a, x) => a + x.n, 0))}, co ${gapOf(p)} cm${p.planned ? ', planowana' : ''}</small></span></button>`; }).join('');
-  return [`<div class="bar2 flat"><a class="round" href="#/plan" aria-label="Wróć do planu">‹</a><h1>${esc(b.name)}</h1><button class="ghost" data-act="bed" data-id="${esc(id)}">Edytuj</button></div>`, `<section class="draw"><p class="edge">tył rabaty</p><div class="bedwrap">${bedSvg(b, true)}</div><p class="edge">przód rabaty</p><p class="soft mid">${metres(b.w)} × ${metres(b.h)} m. ${gridNote(b)}.</p></section>
+  return [`<div class="bar2 flat"><a class="round" href="#/plan" aria-label="Wróć do planu">‹</a><h1>${esc(b.name)}</h1><button class="ghost" data-act="bed" data-id="${esc(id)}">Edytuj</button></div>`, `<section class="draw"><p class="edge">tył rabaty</p><div class="bedwrap">${bedSvg(b, true)}</div><p class="edge">przód rabaty</p><p class="soft mid">Wymiary ${metres(b.w)} × ${metres(b.h)} m, powierzchnia ${about(b)}. ${gridNote(b)}.</p></section>
   ${s ? spotCard(b, s) : `<p class="say">${ss.length ? 'Przesuń roślinę palcem. Dotknij jej, aby zmienić liczbę sztuk.' : 'Rabata jest pusta. Dodaj pierwszą roślinę albo namaluj je w widoku 3D.'}</p>`}
   ${bad ? '<p class="soft">Czerwone kółka nachodzą na siebie, bo rośliny stoją za blisko. Wiosenne cebule mogą rosnąć między bylinami.</p>' : ''}
   <div class="row"><a class="btn main" href="#/rabata/${esc(id)}/3d" data-act="see3d">Maluj w 3D</a><button data-act="putform">Dodaj roślinę</button></div>
@@ -669,18 +732,98 @@ const putGrid = (q = '') => {
   return (a.length ? `<h3>Z Twojego ogrodu</h3>${a.map(p => btn(p, `data-id="${esc(p.id)}"`)).join('')}` : '') + (c.length ? `<h3>Z katalogu, jako planowana</h3>${c.map(x => btn({ name: x.name, species: x.id, group: x.group, color: x.color }, `data-k="${x.id}"`)).join('')}` : '') || '<p>Nic nie pasuje do wyszukiwania.</p>';
 };
 function putForm() { open(`<div class="put"><h2>Co posadzić?</h2><input type="search" id="pq" placeholder="Szukaj rośliny" aria-label="Szukaj rośliny"><div id="plist" class="legend">${putGrid()}</div><button class="x" data-act="close">Anuluj</button></div>`); }
+// ---------- rysowanie własnego kształtu ----------
+// Kartka ma proporcje 4:3 i szerokość ed.bw cm. Punkty są we współrzędnych kartki, (ox, oy) to róg dotychczasowej rabaty.
+let ed = null; const SHEETS = [200, 300, 400, 600, 800, 1000, 1500, 2000, 3000, 4000], sheetFor = (w, h) => SHEETS.find(s => s >= w * 1.3 && s * .75 >= h * 1.3) || 4000;
+const READY = {
+  fala: [[.04, .42], [.16, .1], [.34, .02], [.5, .2], [.66, .26], [.84, .08], [.97, .3], [.98, .62], [.84, .9], [.68, .98], [.52, .78], [.36, .7], [.2, .92], [.07, .8]],
+  nerka: [[.02, .55], [.1, .15], [.32, 0], [.55, .05], [.8, .02], [.97, .3], [.95, .75], [.8, 1], [.64, .82], [.48, .62], [.32, .78], [.16, .98]],
+};
+function fitTo(pts, x, y, w, h) { for (let i = 0; i < 4; i++) { const b = boxOf(curve(pts)); pts = pts.map(p => [x + (p[0] - b.x) * w / b.w, y + (p[1] - b.y) * h / b.h]); } return pts; }
+function cross(a, b, c, d) { const s = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]); return s(a, b, c) * s(a, b, d) < 0 && s(c, d, a) * s(c, d, b) < 0; }
+function knotted(o) { const n = o.length; for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) if ((j + 1) % n !== i && cross(o[i], o[i + 1], o[j], o[(j + 1) % n])) return true; return false; }
+// Zamknięta linia podzielona na n równych odcinków.
+function evenly(o, n) {
+  const c = [...o, o[0]], at = [0]; for (let i = 1; i < c.length; i++) at.push(at[i - 1] + Math.hypot(c[i][0] - c[i - 1][0], c[i][1] - c[i - 1][1]));
+  let i = 1; return Array.from({ length: n }, (_, k) => { const t = at.at(-1) * k / n; while (at[i] < t) i++; const f = (t - at[i - 1]) / (at[i] - at[i - 1] || 1); return [c[i - 1][0] + (c[i][0] - c[i - 1][0]) * f, c[i - 1][1] + (c[i][1] - c[i - 1][1]) * f]; });
+}
+// Ślad palca zamienia w gładki obrys z możliwie małą liczbą punktów.
+function tidy(t) {
+  const n = t.length, k = Math.floor(n * .3); if (n < 8) return null;
+  let cut = null; for (let i = 0; i < k && !cut; i++) for (let j = n - 2; j > n - k; j--) if (cross(t[i], t[i + 1], t[j], t[j + 1])) { cut = t.slice(i + 1, j + 1); break; }
+  if (!cut) { let e = n - 1; const far = i => Math.hypot(t[i][0] - t[0][0], t[i][1] - t[0][1]); for (let i = n - k; i < n; i++) if (far(i) < far(e)) e = i; cut = t.slice(0, e + 1); }
+  let s = evenly(cut, 96); for (let r = 0; r < 3; r++) s = s.map((p, i) => { const a = s[(i + 95) % 96], b = s[(i + 1) % 96]; return [(a[0] + 2 * p[0] + b[0]) / 4, (a[1] + 2 * p[1] + b[1]) / 4]; });
+  if (turned(s) < 0) s.reverse(); const b = boxOf(s), ok = Math.hypot(b.w, b.h) * .009; let pts;
+  for (const m of [8, 10, 12, 14, 16, 20, 24, 28]) { pts = evenly(s, m); const o = curve(pts); if (s.every(p => Math.abs(near(o, ...p).d) < ok)) break; } return pts;
+}
+const edSnap = () => ({ pts: ed.pts, ox: ed.ox, oy: ed.oy, bw: ed.bw }), edSay = t => { const e = $('#bmsg'); if (e) e.textContent = t; };
+function edStart(b, id) { const bw = sheetFor(b.w, b.h), ox = (bw - b.w) / 2, oy = (bw * .75 - b.h) / 2; ed = { bw, ox, oy, bed: id ? b : null, pts: b.shape === 'free' ? b.pts.map(p => [p[0] + ox, p[1] + oy]) : null, past: [], sel: -1, trace: null, grab: null }; }
+function edSheet(bw) { const b = ed.pts ? boxOf(curve(ed.pts)) : { x: ed.bw / 2, y: ed.bw * .375, w: 0, h: 0 }, dx = bw / 2 - b.x - b.w / 2, dy = bw * .375 - b.y - b.h / 2; ed.bw = bw; ed.ox += dx; ed.oy += dy; if (ed.pts) ed.pts = ed.pts.map(p => [p[0] + dx, p[1] + dy]); }
+// Przyjmuje nowy obrys: wymiary zaokrągla do 10 cm i wpisuje w pola formularza.
+function edTake(pts, was, size) {
+  const o = pts && curve(pts), b = o && boxOf(o), to = (v, a) => Math.max(a, Math.min(3000, Math.round(v / 10) * 10));
+  if (!o || b.w < 45 || b.h < 25) { edSay('Ten kształt jest za mały. Najmniejsza rabata ma 50 × 30 cm.'); return false; } if (knotted(o)) { edSay('Linia przecina sama siebie. Spróbuj jeszcze raz.'); return false; }
+  const w = size ? size[0] : to(b.w, 50), h = size ? size[1] : to(b.h, 30); ed.past.push(was); ed.pts = fitTo(pts, b.x, b.y, w, h); if (b.x + w > ed.bw || b.y + h > ed.bw * .75) edSheet(Math.max(ed.bw, sheetFor(w, h)));
+  const f = $('[data-form=bed]'); f.elements.w.value = w / 100; f.elements.h.value = h / 100; edSay('Przeciągnij kropkę, żeby poprawić brzeg. Dotknij linii, żeby dodać nową.'); return true;
+}
+function edFields() { const f = $('[data-form=bed]'), w = Math.round(f.elements.w.value * 100), h = Math.round(f.elements.h.value * 100); if (f.elements.shape.value !== 'free' || !(w >= 50 && h >= 30 && w <= 3000 && h <= 3000)) return; if (!ed.pts) return edSheet(sheetFor(w, h)); const b = boxOf(curve(ed.pts)); if (Math.abs(b.w - w) > 1 || Math.abs(b.h - h) > 1) edTake(ed.pts, edSnap(), [w, h]); }
+function board() {
+  const box = $('#board'), f = $('[data-form=bed]'), free = f.elements.shape.value === 'free'; $('#own').hidden = !free; if (!free) return;
+  const { bw, pts, trace } = ed, bh = bw * .75, u = bw / (box.clientWidth || 320), grid = bw > 800 ? 100 : 50, o = pts && curve(pts), b = o && boxOf(o); let net = ''; for (let x = grid; x < bw; x += grid) net += `M${x} 0V${bh}`; for (let y = grid; y < bh; y += grid) net += `M0 ${y}H${bw}`;
+  const old = ed.bed && !pts ? `<path class="old" transform="translate(${ed.ox} ${ed.oy})" d="${pathOf(outline(ed.bed))}"/>` : '', dots = ed.bed ? spotsOf(ed.bed).map(s => `<circle cx="${s.x + ed.ox}" cy="${s.y + ed.oy}" r="${Math.max(5 * u, sizeOf(s) / 2)}" fill="${esc(who(s).color)}" fill-opacity=".55" stroke="#fff" stroke-width="${u}"/>`).join('') : '';
+  box.innerHTML = `<svg viewBox="0 0 ${bw} ${bh}" role="img" aria-label="${b ? `Rysunek rabaty ${metres(Math.round(b.w))} na ${metres(Math.round(b.h))} m` : 'Pusta kartka do rysowania'}"><path class="net2" d="${net}"/>${old}${o ? `<path d="${pathOf(o)}" fill="#513a2b" stroke="#c08a58" stroke-width="${5 * u}" stroke-linejoin="round"/>` : ''}${dots}${o ? measures(b.x, b.y, Math.round(b.w), Math.round(b.h), Math.max(b.x - 20 * u, 12 * u), Math.min(b.y + b.h + 20 * u, bh - 12 * u), u) : ''}
+  ${pts ? pts.map((p, i) => `<circle cx="${p[0]}" cy="${p[1]}" r="${(i === ed.sel ? 9 : 6.5) * u}" fill="${i === ed.sel ? '#b55239' : '#fffdf9'}" stroke="${i === ed.sel ? '#fffdf9' : '#b55239'}" stroke-width="${2 * u}"/>`).join('') : ''}${trace ? `<path class="trace" d="M${trace.map(p => p.map(v => v.toFixed(1)).join(' ')).join('L')}"/>` : ''}</svg>`;
+  $('#bsize').textContent = `${o ? `Powierzchnia ${(Math.abs(turned(o)) / 1e4).toLocaleString('pl', { maximumFractionDigits: 1 })} m². ` : ''}Kartka ${metres(bw)} × ${metres(bh)} m, kratka ${grid} cm.`;
+  $('[data-act=edundo]').disabled = !ed.past.length; $('[data-act=edcut]').disabled = ed.sel < 0 || !pts || pts.length < 5; $('[data-act=edblank]').disabled = !pts; const at = SHEETS.indexOf(bw); $('[data-act=edsheet][data-k="-1"]').disabled = !at || !!b && (b.w > SHEETS[at - 1] || b.h > SHEETS[at - 1] * .75); $('[data-act=edsheet][data-k="1"]').disabled = at === SHEETS.length - 1;
+}
+Object.assign(ACT, {
+  edundo: () => { const p = ed.past.pop(); if (!p) return; Object.assign(ed, p, { sel: -1 }); if (ed.pts) { const b = boxOf(curve(ed.pts)), f = $('[data-form=bed]'); f.elements.w.value = Math.round(b.w) / 100; f.elements.h.value = Math.round(b.h) / 100; } board(); },
+  edblank: () => { ed.past.push(edSnap()); ed.pts = null; ed.sel = -1; edSay('Narysuj palcem obrys rabaty, jednym ruchem dookoła.'); board(); },
+  edcut: () => { const was = edSnap(), i = ed.sel; if (i < 0 || ed.pts.length < 5) return; if (edTake(ed.pts.filter((_, k) => k !== i), was)) ed.sel = -1; board(); },
+  edsheet: d => { const s = SHEETS[SHEETS.indexOf(ed.bw) + +d.k]; if (s) edSheet(s); board(); },
+  edready: d => { const f = $('[data-form=bed]'), w = Math.max(50, Math.min(3000, f.elements.w.value * 100 || 400)), h = Math.max(30, Math.min(3000, f.elements.h.value * 100 || 200)), was = edSnap(), bw = sheetFor(w, h); ed.pts = null; edSheet(bw); if (edTake(fitTo(READY[d.k], (bw - w) / 2, (bw * .75 - h) / 2, w, h), was)) ed.sel = -1; board(); },
+});
+const edAt = e => { const r = $('#board svg').getBoundingClientRect(), k = ed.bw / r.width, lim = (v, m) => Math.max(0, Math.min(m, v)); return [lim((e.clientX - r.left) * k, ed.bw), lim((e.clientY - r.top) * k, ed.bw * .75), k]; };
+document.addEventListener('pointerdown', e => {
+  const box = e.target.closest?.('#board'); if (!box || !ed || ed.grab || e.button) return; const [x, y, k] = edAt(e); e.preventDefault();
+  if (!ed.pts) { ed.grab = { id: e.pointerId }; ed.trace = [[x, y]]; }
+  else {
+    const was = edSnap(); let i = -1, d = 24 * k; ed.pts.forEach((p, j) => { const l = Math.hypot(p[0] - x, p[1] - y); if (l < d) { d = l; i = j; } });
+    if (i < 0 || d > 12 * k) { const c = near(curve(ed.pts), x, y); if (Math.abs(c.d) < 20 * k && ed.pts.length < 40) { i = Math.floor(c.i / 7) + 1; ed.pts = ed.pts.toSpliced(i, 0, [c.x, c.y]); } }
+    ed.sel = i; if (i >= 0) ed.grab = { id: e.pointerId, i, was, dx: ed.pts[i][0] - x, dy: ed.pts[i][1] - y, x, y, k, moved: ed.pts !== was.pts };
+  }
+  if (ed.grab) try { box.setPointerCapture(e.pointerId); } catch {} board();
+});
+document.addEventListener('pointermove', e => {
+  const g = ed?.grab; if (!g || e.pointerId !== g.id || !$('#board')) return; const l = e.getCoalescedEvents?.() || [];
+  if (ed.trace) { for (const p of l.length ? l : [e]) { const q = edAt(p), z = ed.trace.at(-1); if (Math.hypot(q[0] - z[0], q[1] - z[1]) > 2 * q[2]) ed.trace.push([q[0], q[1]]); } }
+  else { const [x, y] = edAt(e); if (!g.moved && Math.hypot(x - g.x, y - g.y) < 4 * g.k) return; g.moved = true; ed.pts = ed.pts.with(g.i, [x + g.dx, y + g.dy]); } board();
+});
+function edDrop(e) {
+  const g = ed?.grab; if (!g || e.pointerId !== g.id) return; ed.grab = null; const t = ed.trace; ed.trace = null; if (!$('#board')) return; const off = e.type === 'pointercancel';
+  if (t) { if (!off) edTake(tidy(t), edSnap()); } else if (g.moved && (off || !edTake(ed.pts, g.was))) { Object.assign(ed, g.was); ed.sel = -1; } board();
+}
+document.addEventListener('pointerup', edDrop); document.addEventListener('pointercancel', edDrop);
+document.addEventListener('change', e => { if (!e.target.closest?.('[data-form=bed]')) return; if (e.target.name === 'shape') { edFields(); if (!ed.pts) edSay('Narysuj palcem obrys rabaty, jednym ruchem dookoła.'); board(); } else if (e.target.name === 'w' || e.target.name === 'h') { edFields(); board(); } });
 function bedForm(id) {
-  const b = items.get(id) || { w: 300, h: 150, shape: 'rect' };
+  const b = items.get(id) || { w: 300, h: 150, shape: 'rect' }; edStart(b, id);
   open(`<form data-form="bed" data-id="${esc(id || '')}"><h2>${id ? 'Edytuj rabatę' : 'Dodaj rabatę'}</h2>
   <label class="f">Nazwa<input name="name" required maxlength="60" list="places" placeholder="np. Rabata przy tarasie" value="${esc(b.name)}"><datalist id="places">${places().map(p => `<option value="${esc(p)}">`).join('')}</datalist></label>
-  <div class="two"><label class="f">Długość, m<input type="number" name="w" required min="0.5" max="30" step="0.1" value="${b.w / 100}"></label><label class="f">Szerokość, m<input type="number" name="h" required min="0.3" max="30" step="0.1" value="${b.h / 100}"></label></div>
-  <label class="f">Kształt<select name="shape"><option value="rect">Prostokąt</option><option value="oval" ${b.shape === 'oval' ? 'selected' : ''}>Owal lub koło</option></select></label>
-  ${id ? '' : '<label class="tick"><input type="checkbox" name="fill" checked><span>Ułóż od razu rośliny, które mają wpisane to miejsce</span></label>'}${buttons('Zapisz rabatę')}</form>`);
+  <label class="f">Kształt<select name="shape"><option value="rect">Prostokąt</option><option value="oval" ${b.shape === 'oval' ? 'selected' : ''}>Owal lub koło</option><option value="free" ${b.shape === 'free' ? 'selected' : ''}>Własny, rysowany palcem</option></select></label>
+  <div id="own" hidden><p id="bmsg" role="status">Przeciągnij kropkę, żeby poprawić brzeg. Dotknij linii, żeby dodać nową.</p><p class="edge">tył rabaty</p><div id="board"></div><p class="edge">przód rabaty</p><p class="soft mid" id="bsize"></p>
+  <div class="row"><button type="button" class="small" data-act="edundo">Cofnij</button><button type="button" class="small" data-act="edblank">Narysuj od nowa</button><button type="button" class="small" data-act="edcut">Usuń kropkę</button></div>
+  <div class="row"><button type="button" class="small" data-act="edready" data-k="fala">Wstaw falę</button><button type="button" class="small" data-act="edready" data-k="nerka">Wstaw nerkę</button><button type="button" class="small" data-act="edsheet" data-k="-1">Mniejsza kartka</button><button type="button" class="small" data-act="edsheet" data-k="1">Większa kartka</button></div></div>
+  <div class="two"><label class="f">Długość, m<input type="number" name="w" required min="0.5" max="30" step="any" value="${b.w / 100}"></label><label class="f">Szerokość, m<input type="number" name="h" required min="0.3" max="30" step="any" value="${b.h / 100}"></label></div>
+  ${id ? '' : '<label class="tick"><input type="checkbox" name="fill" checked><span>Ułóż od razu rośliny, które mają wpisane to miejsce</span></label>'}${buttons('Zapisz rabatę')}</form>`); board();
 }
 SUBMIT.bed = async (f, d, id) => {
   const old = items.get(id) || {}, name = d.get('name').trim(), cm = k => Math.round(Number(d.get(k)) * 100), b = { ...old, id: id || uid(), type: 'bed', name, w: cm('w'), h: cm('h'), shape: d.get('shape'), spots: [] };
-  if (!name) throw new Error('Wpisz nazwę rabaty.');
-  if (id) b.spots = (old.spots || []).map(s => ({ ...s, ...keep(b, s.x, s.y, 10) }));
+  if (!name) throw new Error('Wpisz nazwę rabaty.'); let dx = 0, dy = 0; delete b.pts;
+  if (b.shape === 'free') {
+    edFields(); if (!ed.pts) throw new Error('Najpierw narysuj kształt rabaty.');
+    const x = boxOf(curve(ed.pts)); b.w = Math.round(x.w); b.h = Math.round(x.h); b.pts = ed.pts.map(p => [Math.max(0, Math.min(b.w, Math.round(p[0] - x.x))), Math.max(0, Math.min(b.h, Math.round(p[1] - x.y)))]); dx = ed.ox - x.x; dy = ed.oy - x.y;
+  }
+  if (id) b.spots = (old.spots || []).map(s => ({ ...s, ...keep(b, s.x + dx, s.y + dy, 10) }));
   else if (d.get('fill')) arrange(b, plants().filter(p => p.group !== 'trawnik' && (p.place || '').toLocaleLowerCase('pl') === name.toLocaleLowerCase('pl')).map(p => newSpot(p)));
   await save(b); toast(!id && badCount(b) ? 'Nie wszystko się zmieściło, sprawdź czerwone kółka' : 'Zapisano rabatę'); if (!id) location.hash = '#/rabata/' + b.id;
 };
