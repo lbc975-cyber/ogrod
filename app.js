@@ -829,7 +829,7 @@ SUBMIT.bed = async (f, d, id) => {
 };
 // Widok 3D doczytuje się dopiero przy pierwszym otwarciu.
 let from2d = false;
-const script = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); no(new Error('Nie wczytano ' + src)); }; document.head.append(s); });
+const loads = {}, script = src => loads[src] ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); delete loads[src]; no(new Error('Nie wczytano ' + src)); }; document.head.append(s); });
 async function sync3d() {
   const now = () => { const [, r, id, v] = location.hash.split('/'); return r === 'rabata' && v === '3d' ? id : ''; }, id = now();
   if (!id) { if (typeof Rabata3d === 'object') { const done = Rabata3d.close(); if (done) { await done; render(); } } return; }

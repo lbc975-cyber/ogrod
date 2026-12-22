@@ -2,11 +2,14 @@
 // Widok 3D rabaty: malowanie roślin pędzlem. Adres: #/rabata/<id>/3d.
 // Zmienia te same miejsca (spots), które pokazuje widok z góry, i zapisuje je po każdym ruchu.
 const Rabata3d = (() => {
-  const R3 = ROSLINY3D, { SE, CE, ART } = R3, still = matchMedia('(prefers-reduced-motion:reduce)').matches, hsl = (h, s, l) => `hsl(${h} ${s}% ${l}%)`, LIMIT = 300;
+  const R3 = ROSLINY3D, { ART } = R3, still = matchMedia('(prefers-reduced-motion:reduce)').matches, hsl = (h, s, l) => `hsl(${h} ${s}% ${l}%)`, LIMIT = 300;
   const RIM = 5, DEEP = 24, SETS = [['moje', 'Moje'], ['bylina', 'Byliny'], ['krzew', 'Krzewy i róże'], ['cebulowe', 'Cebulowe'], ['trawa', 'Trawy'], ['pnacze', 'Pnącza'], ['drzewo', 'Drzewa i iglaki']];
   const inSet = (g, k) => g === k || k === 'krzew' && g === 'roza' || k === 'drzewo' && g === 'iglak';
   let el, bed = null, W, H, CAM, spots = [], past = [], tool = 'maluj', brush = 60, grow = 1, dens = 12, apart = true, set = 'moje', sel = new Map(), cursor = null, down = false, last = null, full = false, mark = '', sizing = null;
   let cv, g, base, bg, scene, sg, yaw = -.45, yawTo = yaw, F = 1, OX = 0, OY = 0, vw = 0, vh = 0, dpr = 1, stale = true, fresh = true, dirty = true, loop = 0, clods = [], pieces = [], saving = Promise.resolve();
+  // Kąt patrzenia w stopniach. Obrazki roślin powstają dla jednego z kątów LOOKS, a różnicę wyrównuje lekkie rozciągnięcie.
+  const LOOKS = [28, 40, 52, 64], RAD = Math.PI / 180, TILT = [24, 70]; let tilt = 40, look = 40, SE, CE, grab = null, relooking = 0; const fingers = new Map(), aim = t => { tilt = Math.max(TILT[0], Math.min(TILT[1], t)); SE = Math.sin(tilt * RAD); CE = Math.cos(tilt * RAD); }; aim(40);
+  const img = p => R3.sprite(p.m, p.v, p.color, false, look), tallAt = (m, e) => ART[m].H * Math.cos(e * RAD) + ART[m].R * Math.sin(e * RAD), stretch = m => tallAt(m, tilt) / tallAt(m, look);
   const q = s => el.querySelector(s), icon = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 
   const HTML = `<div class="stage3"><canvas tabindex="-1" role="img"></canvas>
@@ -23,7 +26,7 @@ const Rabata3d = (() => {
   /* ---------- Rzut ---------- */
   const raw = (x, y, z = 0) => { const a = x - W / 2, b = y - H / 2, c = Math.cos(yaw), s = Math.sin(yaw), u = a * c - b * s, v = -(a * s + b * c), t = CAM + v * CE - z * SE; return [u / t, -(v * SE + z * CE) / t, t]; };
   const P = (x, y, z = 0) => { const p = raw(x, y, z); return [OX + p[0] * F, OY + p[1] * F, F / p[2]]; };
-  const ground = (X, Y) => { const sx = (X - OX) / F, sy = -(Y - OY) / F, v = sy * CAM / (SE - sy * CE), u = sx * (CAM + v * CE), c = Math.cos(yaw), s = Math.sin(yaw); return [u * c - v * s + W / 2, -u * s - v * c + H / 2]; };
+  const ground = (X, Y) => { const sx = (X - OX) / F, sy = -(Y - OY) / F, far = SE - sy * CE, v = far > .02 ? sy * CAM / far : 1e6, u = sx * (CAM + v * CE), c = Math.cos(yaw), s = Math.sin(yaw); return [u * c - v * s + W / 2, -u * s - v * c + H / 2]; };
   // Własny kształt: obrys odsunięty na zewnątrz o d.
   const rings = new Map(), grown = d => { if (!rings.has(d)) { const o = outline(bed), n = o.length; rings.set(d, o.map((p, i) => { const a = o[(i + n - 1) % n], b = o[(i + 1) % n], x = b[0] - a[0], y = b[1] - a[1], l = Math.hypot(x, y) || 1; return [p[0] + y / l * d, p[1] - x / l * d]; })); } return rings.get(d); };
   // Linie wymiarowe leżą na ziemi, po stronie bliższej patrzącemu.
@@ -44,7 +47,7 @@ const Rabata3d = (() => {
   }
   const poly = (c, pts) => { c.beginPath(); pts.forEach((p, i) => c[i ? 'lineTo' : 'moveTo'](p[0], p[1])); c.closePath(); };
   function drawBase() {
-    const turning = yaw !== yawTo; // w czasie obrotu mniej grudek i prosty cień, pełny rysunek po zatrzymaniu
+    const turning = yaw !== yawTo || !!grab?.moved; // w czasie obrotu mniej grudek i prosty cień, pełny rysunek po zatrzymaniu
     const c = bg, O = ring(8), I = ring(0), n = O.length, oval = n > 4; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, vw, vh);
     c.save(); if (!turning) c.filter = 'blur(14px)'; c.fillStyle = turning ? '#2a201a22' : '#2a201a50'; poly(c, O.map(([x, y]) => { const p = P(x, y, -DEEP); return [p[0] + 8, p[1] + 14]; })); c.fill(); c.restore(); drawSizes(c);
     const E = I.map(p => P(...p)), ys = E.map(p => p[1]), soil = c.createLinearGradient(0, Math.min(...ys), 0, Math.max(...ys)); soil.addColorStop(0, '#4a3427'); soil.addColorStop(1, '#3a271c'); const ground3 = () => { c.fillStyle = soil; poly(c, E); c.fill(); c.save(); c.clip(); for (const [x, y, s, t, rot] of turning ? clods.slice(0, 900) : clods) { const p = P(x, y), k = s * p[2]; c.fillStyle = t < .42 ? '#23150e66' : t < .8 ? '#6a4b3870' : t < .97 ? '#83624a75' : '#b9a08a80'; c.beginPath(); c.ellipse(p[0], p[1], k, k * .66, rot * .3, 0, 7); c.fill(); } c.restore(); };
@@ -98,7 +101,7 @@ const Rabata3d = (() => {
   function hit(X, Y) {
     const front = pieces.map(p => [p, P(p.x, p.y)]).sort((a, b) => b[1][2] - a[1][2]);
     for (const [p, o] of front) {
-      const im = R3.sprite(p.m, p.v, p.color); if (!im) continue; const k = o[2] * p.k / im.res, x = (X - o[0]) / k + im.ax, y = (Y - o[1]) / k + im.ay;
+      const im = img(p); if (!im) continue; const k = o[2] * p.k / im.res, x = (X - o[0]) / k + im.ax, y = (Y - o[1]) / k / stretch(p.m) + im.ay;
       if (x >= 0 && y >= 0 && x < im.c.width && y < im.c.height && im.c.getContext('2d').getImageData(x, y, 1, 1).data[3] > 40) return p.s;
     }
     // Palec obok rośliny: bierzemy najbliższą, jeśli jest w zasięgu kciuka.
@@ -112,20 +115,62 @@ const Rabata3d = (() => {
     if (!sizing) return; const was = sizing; sizing = null; commit(was); const s = marked(); if (!s) return;
     const near = clashes(bed, s, spots.filter(who)).sort((a, b) => b[1] - a[1])[0]; if (near) say(`Za blisko: ${who(near[0]).name}. Brakuje około ${near[1]} cm.`);
   }
+  /* ---------- Obracanie ----------
+     Dwa palce albo prawy przycisk myszy obracają zawsze. Jeden palec obraca, gdy rusza obok rabaty,
+     a w narzędziach na dotknięcie (Zaznacz, Jedna, Wypełnij) także na niej: krótki dotyk działa, przeciągnięcie obraca. */
+  const brushing = () => tool === 'maluj' || tool === 'gumka', outside = (x, y) => !inside(x, y, -brush / 2 - 12);
+  function middle() { const [a, b] = [...fingers.values()]; return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, a: Math.atan2(b[1] - a[1], b[0] - a[0]) }; }
+  function hold(e) { try { cv.setPointerCapture(e.pointerId); } catch {} }
+  function swing(dx, dy, twist = 0) { yaw = yawTo = yaw - dx * .008 + twist; aim(tilt + dy * .22); scale(); }
+  function letGo(e) {
+    const g = grab; grab = null; if (!g) return; if (!g.moved) { if (g.tap && e.type === 'pointerup') g.tap(); return; }
+    if (!still && !g.two && performance.now() - g.t < 60) yawTo = yaw - Math.max(-.7, Math.min(.7, g.v * 1.1)); // lekki rozpęd po puszczeniu
+    try { localStorage.setItem('obrot3d', '1'); } catch {} scale(); relook();
+  }
+  // Po pochyleniu rabaty rośliny rysują się na nowo dla najbliższego kąta, po kilka naraz, i podmieniają się wszystkie razem.
+  function relook() {
+    clearTimeout(relooking); const want = LOOKS.reduce((a, b) => Math.abs(b - tilt) < Math.abs(a - tilt) ? b : a); if (want === look) return;
+    const todo = [...new Map(pieces.map(p => [p.m + p.v + p.color, p])).values()];
+    const step = () => { if (!bed || grab) return; const t = performance.now(); while (todo.length && performance.now() - t < 16) { const p = todo.pop(); R3.sprite(p.m, p.v, p.color, false, want); } if (todo.length) { relooking = setTimeout(step, 8); return; } const was = look; look = want; R3.forget(was); fresh = dirty = true; };
+    relooking = setTimeout(step, 30);
+  }
   function press(e) {
-    if (e.button || down !== false) return; const [x, y] = cursor = spot(e); full = false; q('.hint3').classList.remove('on');
+    if (e.isPrimary) { fingers.clear(); grab = null; } const at = [e.clientX, e.clientY]; fingers.set(e.pointerId, at); if (fingers.size > 2) return;
+    if (fingers.size === 2) {
+      // Drugi palec zamienia malowanie w obracanie. Świeżo zaczęty ślad znika, dłuższy zostaje.
+      if (down !== false) { down = false; last = null; if (performance.now() - since < 400) { spots = before; rebuild(); count(); } else commit(before); }
+      hold(e); cursor = null; grab = { two: true, moved: false, ...middle() }; grab.x0 = grab.x; grab.y0 = grab.y; grab.a0 = grab.a; dirty = true; return;
+    }
+    if (down !== false || grab) return; const c = spot(e), right = e.button === 2; if (e.button && !right) return; q('.hint3').classList.remove('on');
+    if (right || !brushing() || outside(...c)) { hold(e); cursor = null; dirty = true; grab = { id: e.pointerId, x: at[0], y: at[1], x0: at[0], y0: at[1], t: 0, v: 0, moved: false, tap: right || brushing() ? null : () => act(e, c) }; return; }
+    act(e, c);
+  }
+  let since = 0;
+  function act(e, [x, y]) {
+    full = false; if (e.pointerType === 'mouse') cursor = [x, y];
     if (tool === 'zaznacz') { sized(); const r = cv.getBoundingClientRect(), s = hit(e.clientX - r.left, e.clientY - r.top); mark = s ? s.id : ''; fresh = true; ui(); if (!s) say(spots.length ? 'Dotknij rośliny, żeby zmienić jej wielkość.' : 'Rabata jest pusta. Najpierw coś namaluj.'); return; }
     if (tool !== 'gumka' && !sel.size) return say('Najpierw wybierz roślinę z palety.');
-    before = spots.slice(); auto = false;
-    if (tool === 'maluj' || tool === 'gumka') { try { cv.setPointerCapture(e.pointerId); } catch {} down = e.pointerId; last = null; stroke(x, y); return; }
+    before = spots.slice(); auto = false; since = performance.now();
+    if (brushing()) { cursor = [x, y]; hold(e); down = e.pointerId; last = null; stroke(x, y); return; }
     if (!inside(x, y, 0)) return;
     if (tool === 'jedna') { const p = pick3(); if (!put(p, x, y, true) && !full) say(inside(x, y) ? `Za blisko. ${p.name} potrzebuje około ${Math.round(gapOf(p) * grow)} cm.` : 'Za blisko krawędzi rabaty.'); }
     else { for (let i = 0; i < 3000 && !full; i++) put(pick3(), Math.random() * W, Math.random() * H); if (same(before, spots) && !full) say('Nie ma już wolnego miejsca dla tych roślin.'); }
     if (full) tooMany(); commit(before);
   }
   const tooMany = () => say(`Na jednej rabacie zmieści się najwyżej ${LIMIT} miejsc.`);
-  function move(e) { const l = down === e.pointerId && e.getCoalescedEvents ? e.getCoalescedEvents() : []; for (const p of l.length ? l : [e]) { cursor = spot(p); if (down === e.pointerId) stroke(...cursor); } dirty = true; }
-  function lift(e) { if (down !== false && e.pointerId === down) { down = false; last = null; if (full) tooMany(); commit(before); } if (e.pointerType !== 'mouse') cursor = null; dirty = true; }
+  function move(e) {
+    if (fingers.has(e.pointerId)) fingers.set(e.pointerId, [e.clientX, e.clientY]);
+    if (grab?.two) {
+      if (fingers.size < 2) return; const m = middle(), turn = Math.atan2(Math.sin(m.a - grab.a), Math.cos(m.a - grab.a));
+      if (!grab.moved && Math.hypot(m.x - grab.x0, m.y - grab.y0) < 6 && Math.abs(m.a - grab.a0) < .06) return;
+      if (grab.moved) swing(m.x - grab.x, m.y - grab.y, turn); grab.moved = true; Object.assign(grab, m); return;
+    }
+    if (grab) {
+      if (e.pointerId !== grab.id) return; if (!grab.moved) { if (Math.hypot(e.clientX - grab.x0, e.clientY - grab.y0) < 8) return; grab.moved = true; grab.x = e.clientX; grab.y = e.clientY; cv.style.cursor = 'grabbing'; return; }
+      const dx = e.clientX - grab.x, now = performance.now(); grab.v = grab.v * .6 + dx * .008 / Math.max(8, now - (grab.t || now - 16)) * 100 * .4; grab.t = now; swing(dx, e.clientY - grab.y); grab.x = e.clientX; grab.y = e.clientY; return;
+    }
+    if (down === false && fingers.size) return; const l = down === e.pointerId && e.getCoalescedEvents ? e.getCoalescedEvents() : []; for (const p of l.length ? l : [e]) { cursor = spot(p); if (down === e.pointerId) stroke(...cursor); } if (down === false) cv.style.cursor = tool === 'zaznacz' ? 'pointer' : brushing() && outside(...cursor) ? 'grab' : ''; dirty = true; }
+  function lift(e) { fingers.delete(e.pointerId); if (grab && (grab.two || e.pointerId === grab.id)) { letGo(e); cv.style.cursor = tool === 'zaznacz' ? 'pointer' : ''; } if (down !== false && e.pointerId === down) { down = false; last = null; if (full) tooMany(); commit(before); } if (e.pointerType !== 'mouse') cursor = null; dirty = true; }
 
   /* ---------- Panel ---------- */
   function count() { const n = spots.filter(who).reduce((a, s) => a + s.n, 0); q('.num3').innerHTML = `<b>${esc(bed.name)}</b><span>${n ? `${n} ${plural(n, 'roślina', 'rośliny', 'roślin')}` : 'pusta'}, ${metres(W)} × ${metres(H)} m</span>`; q('[data-b=undo]').disabled = !past.length; q('[data-b=clear]').disabled = !spots.length;
@@ -145,8 +190,8 @@ const Rabata3d = (() => {
   }
   const copy = c => { const d = document.createElement('canvas'); d.width = c.width; d.height = c.height; d.getContext('2d').drawImage(c, 0, 0); return d; };
   // Obrazki roślin powstają po jednym, żeby palec i pędzel reagowały bez zacięć.
-  function tick() { if (!ticking) ticking = setTimeout(() => { ticking = 0; const x = queue.shift(); if (!x || !bed) return; if (x.btn) { if (x.btn.isConnected) { if (!icons.has(x.key)) icons.set(x.key, makeIcon(x.p)); x.btn.firstChild.append(copy(icons.get(x.key))); } } else R3.sprite(x.m, x.v, x.color); if (queue.length) tick(); }, 12); }
-  function makeIcon(p) { const c = document.createElement('canvas'), m = R3.modelOf(p), s = R3.sprite(m, 0, p.color); c.width = c.height = 144; if (!s) return c; const k = Math.min(134 / s.c.width, 134 / s.c.height), x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(s.c, 72 - s.c.width * k / 2, 140 - s.c.height * k, s.c.width * k, s.c.height * k); if (!sel.has(kOf(p)) && !pieces.some(y => y.m === m)) R3.release(s.key); return c; }
+  function tick() { if (!ticking) ticking = setTimeout(() => { ticking = 0; const x = queue.shift(); if (!x || !bed) return; if (x.btn) { if (x.btn.isConnected) { if (!icons.has(x.key)) icons.set(x.key, makeIcon(x.p)); x.btn.firstChild.append(copy(icons.get(x.key))); } } else R3.sprite(x.m, x.v, x.color, false, look); if (queue.length) tick(); }, 12); }
+  function makeIcon(p) { const c = document.createElement('canvas'), m = R3.modelOf(p), s = R3.sprite(m, 0, p.color); c.width = c.height = 144; if (!s) return c; const k = Math.min(134 / s.c.width, 134 / s.c.height), x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(s.c, 72 - s.c.width * k / 2, 140 - s.c.height * k, s.c.width * k, s.c.height * k); if (look !== 40 || !sel.has(kOf(p)) && !pieces.some(y => y.m === m)) R3.release(s.key); return c; }
   const warm = p => { const m = R3.modelOf(p); for (let v = 0; v < 4; v++) queue.unshift({ m, v, color: p.color }); tick(); };
   function ui() {
     for (const b of q('.tools3').children) b.setAttribute('aria-pressed', b.dataset.t === tool); for (const b of q('.pal3').children) b.setAttribute('aria-pressed', tool !== 'zaznacz' && sel.has(b.dataset.k));
@@ -172,10 +217,10 @@ const Rabata3d = (() => {
   const circle = (c, s) => { const r = Math.max(sizeOf(s) / 2, 9); poly(c, Array.from({ length: 48 }, (_, i) => P(s.x + Math.cos(i / 48 * 6.283) * r, s.y + Math.sin(i / 48 * 6.283) * r))); };
   function drawScene(now) {
     let busy = false; sg.setTransform(1, 0, 0, 1, 0, 0); sg.clearRect(0, 0, scene.width, scene.height); sg.drawImage(base, 0, 0); sg.setTransform(dpr, 0, 0, dpr, 0, 0); sg.imageSmoothingQuality = 'high';
-    const l = []; for (const p of pieces) { const t = born.get(p.s.id); let s = 1; if (t !== undefined) { const a = Math.min(1, Math.max(0, (now - t) / 480)); if (a < 1) busy = true; s = a <= 0 ? 0 : 1 + 2.2 * (a - 1) ** 3 + 1.2 * (a - 1) ** 2; } if (s > 0) { const im = R3.sprite(p.m, p.v, p.color); if (im) { const o = P(p.x, p.y); l.push([im, o, o[2] * p.k * s]); } } }
+    const l = []; for (const p of pieces) { const t = born.get(p.s.id); let s = 1; if (t !== undefined) { const a = Math.min(1, Math.max(0, (now - t) / 480)); if (a < 1) busy = true; s = a <= 0 ? 0 : 1 + 2.2 * (a - 1) ** 3 + 1.2 * (a - 1) ** 2; } if (s > 0) { const im = img(p); if (im) { const o = P(p.x, p.y); l.push([im, o, o[2] * p.k * s, stretch(p.m)]); } } }
     if (!busy) born.clear(); l.sort((a, b) => a[1][2] - b[1][2]);
-    const paint = (im, o, z) => { const k = z / im.res; sg.drawImage(im.c, o[0] - im.ax * k, o[1] - im.ay * k, im.c.width * k, im.c.height * k); };
-    sg.save(); poly(sg, ring(0).map(p => P(...p))); sg.clip(); sg.globalAlpha = .42; for (const [im, o, z] of l) paint(im.sh, o, z); sg.restore(); const m = marked(); if (m) { circle(sg, m); sg.fillStyle = '#ffffff38'; sg.fill(); sg.lineWidth = 3; sg.strokeStyle = '#fff'; sg.stroke(); } for (const [im, o, z] of l) paint(im, o, z); return busy;
+    const flat = SE / Math.sin(look * RAD), paint = (im, o, z, up) => { const k = z / im.res; sg.drawImage(im.c, o[0] - im.ax * k, o[1] - im.ay * k * up, im.c.width * k, im.c.height * k * up); };
+    sg.save(); poly(sg, ring(0).map(p => P(...p))); sg.clip(); sg.globalAlpha = .42; for (const [im, o, z] of l) paint(im.sh, o, z, flat); sg.restore(); const m = marked(); if (m) { circle(sg, m); sg.fillStyle = '#ffffff38'; sg.fill(); sg.lineWidth = 3; sg.strokeStyle = '#fff'; sg.stroke(); } for (const [im, o, z, up] of l) paint(im, o, z, up); return busy;
   }
   function frame(now) {
     if (!bed) return; loop = requestAnimationFrame(frame);
@@ -189,17 +234,17 @@ const Rabata3d = (() => {
   function build() {
     el = document.createElement('div'); el.id = 'b3'; el.hidden = true; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Rabata w 3D'); el.innerHTML = HTML; document.body.append(el);
     cv = q('canvas'); g = cv.getContext('2d'); base = document.createElement('canvas'); bg = base.getContext('2d'); scene = document.createElement('canvas'); sg = scene.getContext('2d');
-    cv.addEventListener('pointerdown', press); cv.addEventListener('pointermove', move); cv.addEventListener('pointerup', lift); cv.addEventListener('pointercancel', lift); cv.addEventListener('pointerleave', () => { if (down === false) { cursor = null; dirty = true; } });
+    cv.addEventListener('pointerdown', press); cv.addEventListener('pointermove', move); cv.addEventListener('pointerup', lift); cv.addEventListener('pointercancel', lift); cv.addEventListener('contextmenu', e => e.preventDefault()); cv.addEventListener('pointerleave', () => { if (down === false) { cursor = null; dirty = true; } });
     el.addEventListener('click', click); el.addEventListener('input', slide); el.addEventListener('change', e => { if (e.target.dataset.i === 'grow') sized(); }); el.addEventListener('keydown', e => { if (e.key === 'Escape' && bed) leave3d(bed.id); }); new ResizeObserver(fit).observe(q('.stage3'));
   }
   function open(id) {
     const b = items.get(id); if (!b || b.deleted || b.type !== 'bed') return false; if (!R3.ready()) return false; if (!el) build();
-    bed = b; rings.clear(); W = b.w; H = b.h; CAM = Math.max(620, 2.2 * Math.max(W, H)); spots = (b.spots || []).slice(); past = []; sel = new Map(); born.clear(); down = false; cursor = null; tool = 'maluj'; mark = ''; sizing = null; tall = 0; queue = [];
+    bed = b; rings.clear(); W = b.w; H = b.h; CAM = Math.max(620, 2.2 * Math.max(W, H)); spots = (b.spots || []).slice(); past = []; sel = new Map(); born.clear(); down = false; cursor = null; tool = 'maluj'; mark = ''; sizing = null; tall = 0; queue = []; fingers.clear(); grab = null; clearTimeout(relooking); aim(40); if (look !== 40) { R3.forget(look); look = 40; }
     yaw = yawTo = innerWidth < 700 && W > H ? -1.12 : -.45; const r = R3.rnd(7), n = Math.min(9000, Math.round(W * H * .093)), big = Math.max(1, Math.sqrt(W * H * .093 / n)); clods = Array.from({ length: n }, () => [r() * W, r() * H, (.5 + r() * r() * 2.6) * big, r(), r() * 3]);
     el.hidden = false; document.body.classList.add('b3-on'); for (const x of document.body.children) if (x !== el && x.id !== 'toast' && x.id !== 'dlg') x.inert = true;
     rebuild(); tall = tallest(); grow = 1; set = mine().length || spots.length ? 'moje' : 'bylina'; cv.setAttribute('aria-label', `Rabata ${b.name}. Maluj po niej palcem albo myszą.`);
-    const first = offer()[0]; auto = !!first; if (first) sel.set(kOf(first), first); palette(); ui(); if (first) warm(first); fit(); cancelAnimationFrame(loop); loop = requestAnimationFrame(frame); q('[data-b=close]').focus({ preventScroll: true }); if (!spots.length) say('Wybierz rośliny z palety i maluj po ziemi.'); return true;
+    const first = offer()[0]; auto = !!first; if (first) sel.set(kOf(first), first); palette(); ui(); if (first) warm(first); fit(); cancelAnimationFrame(loop); loop = requestAnimationFrame(frame); q('[data-b=close]').focus({ preventScroll: true }); if (!spots.length) say('Wybierz rośliny z palety i maluj po ziemi.'); else if (!localStorage.getItem('obrot3d')) say('Przeciągnij obok rabaty albo dwoma palcami, żeby ją obrócić.'); return true;
   }
-  function close() { if (!bed) return; sized(); if (down !== false) { down = false; commit(before); } bed = null; el.hidden = true; cancelAnimationFrame(loop); document.body.classList.remove('b3-on'); for (const x of document.body.children) x.inert = false; return saving; }
+  function close() { if (!bed) return; sized(); if (down !== false) { down = false; commit(before); } grab = null; fingers.clear(); clearTimeout(relooking); bed = null; el.hidden = true; cancelAnimationFrame(loop); document.body.classList.remove('b3-on'); for (const x of document.body.children) x.inert = false; return saving; }
   return { open, close };
 })();
