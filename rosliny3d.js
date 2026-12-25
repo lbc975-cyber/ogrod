@@ -9,7 +9,9 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const times = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
 // Kolor HSL zapisany liniowo, żeby światło liczyło się poprawnie.
-const C = (h, s, l) => { s /= 100; l /= 100; const f = n => { const k = (n + h / 30) % 12; return (l - s * min(l, 1 - l) * max(-1, min(k - 3, 9 - k, 1))) ** 2.2; }; return [f(0), f(8), f(4)]; };
+// Pora roku: FL to kwiaty, LV liście, AUT zmienia zieleń w kolory jesieni.
+let FL = true, LV = true, AUT = null; const fl = n => FL ? n : 0;
+const C = (h, s, l) => { if (AUT && h > 55 && h < 140) [h, s, l] = AUT(h, s, l); s /= 100; l /= 100; const f = n => { const k = (n + h / 30) % 12; return (l - s * min(l, 1 - l) * max(-1, min(k - 3, 9 - k, 1))) ** 2.2; }; return [f(0), f(8), f(4)]; };
 
 // Kwiaty z ręcznie dobranym kolorem: gdy roślina ma inny kolor niż w katalogu, przesuwamy barwę.
 let TINT = null; const F = (h, s, l) => TINT ? C(h + TINT[0], max(0, min(100, s * TINT[1])), max(4, min(97, l + TINT[2]))) : C(h, s, l);
@@ -52,6 +54,7 @@ function blob(o, rx, rz, c, c2 = c, smooth = 0) {
 }
 // Kępa liści na kopule: gęsta z wierzchu, ciemna w środku.
 function mound(r, n, R, H, len, wid, h, s, l, opt = {}) {
+  if (!LV) return;
   blob([0, 0, H * .4], R * .66, H * .4, C(h + 6, s, l * .42), C(h + 4, s, l * .7), 1); // ciemny środek, żeby krzew nie prześwitywał
   for (let i = 0; i < n; i++) {
     const up = i % 3 === 1 ? r() * .3 : r(), az = i * GOLD + r() * .5, deep = i % 4 === 0 ? .62 : 1, q = sqrt(1 - up * up) * (.66 + r() * .28) * deep, z = H * up * (.74 + r() * .2) * deep, k = .75 + r() * .5, L = l * (.82 + r() * .36);
@@ -63,61 +66,61 @@ const up = (d, k = .7) => norm([d[0] * .8, d[1] * .6 - .42, d[2] + k]); // kwiat
 const ART = {
   lawenda: { R: 26, H: 46, draw(r) {
     for (let i = 0; i < 330; i++) { const az = i * GOLD, e = .25 + r() * 1.2, q = r() * 8; leaf([cos(az) * q, sin(az) * q, r() * 9], az + (r() - .5), e, 9 + r() * 8, 1, { bend: -.2 - r() * .5, c0: C(100, 13, 27), c1: C(92, 16, 47 + r() * 12), seg: 3 }); }
-    for (let i = 0; i < 84; i++) { const az = i * GOLD, q = sqrt(i / 84), h = 34 + r() * 10 - q * 9, e = stem([cos(az) * 5 * q, sin(az) * 5 * q, 5], az + (r() - .5) * .5, 2 + q * 17 + r() * 3, h, .42, C(88, 20, 42), 1.5), hue = 254 + r() * 12;
+    for (let i = 0; i < fl(84); i++) { const az = i * GOLD, q = sqrt(i / 84), h = 34 + r() * 10 - q * 9, e = stem([cos(az) * 5 * q, sin(az) * 5 * q, 5], az + (r() - .5) * .5, 2 + q * 17 + r() * 3, h, .42, C(88, 20, 42), 1.5), hue = 254 + r() * 12;
       at(e.p, e.d, () => { for (let k = 0; k < 9; k++) { const z = -2 + k * 1.1, w = (k < 1 ? .7 : 1.2 - k * .08); for (let j = 0; j < 6; j++) { const a = j / 6 * TAU + k * .5 + r() * .3; blob([cos(a) * w, sin(a) * w, z + r() * .5], .5, .85, F(hue, 28, 30 + r() * 8), F(hue + 4 + r() * 12, 42, 58 + r() * 15)); } } }); }
   } },
   szalwia: { R: 24, H: 58, draw(r) {
     mound(r, 260, 19, 24, 9, 4.2, 94, 25, 36, { wave: .25 });
-    for (let i = 0; i < 27; i++) { const az = i * GOLD, q = sqrt(i / 27), e = stem([cos(az) * 7 * q, sin(az) * 7 * q, 6], az, 2 + q * 12 + r() * 2, 47 + r() * 8 - q * 9, .6, C(285, 22, 24), 1.5), hue = 252 + r() * 10;
+    for (let i = 0; i < fl(27); i++) { const az = i * GOLD, q = sqrt(i / 27), e = stem([cos(az) * 7 * q, sin(az) * 7 * q, 6], az, 2 + q * 12 + r() * 2, 47 + r() * 8 - q * 9, .6, C(285, 22, 24), 1.5), hue = 252 + r() * 10;
       at(e.p, e.d, () => { for (let k = 0; k < 17; k++) { const z = -15 + k * 1.1, w = 1.35 - k * .062; for (let j = 0; j < 6; j++) { const a = j / 6 * TAU + k * .55, b = r(); blob([cos(a) * w, sin(a) * w, z + b * .5], .6, .8, C(280, 36, 24 + b * 8), F(hue + 8 + b * 12, 50, 47 + b * 18)); } } }); }
   } },
   jezowka: { R: 26, H: 86, draw(r) {
     for (let i = 0; i < 46; i++) { const az = i * GOLD, k = .7 + r() * .6; leaf([cos(az) * 4, sin(az) * 4, r() * 10], az, .6 + r() * .7, 20 * k, 5.4 * k, { bend: -1.1, cup: .35, c0: C(104, 32, 20), c1: C(98, 32, 30 + r() * 7), seg: 5 }); }
-    for (let i = 0; i < 10; i++) { const az = i * GOLD, q = sqrt((i + .4) / 10), e = stem([cos(az) * 4 * q, sin(az) * 4 * q, 0], az, 4 + q * 17, 80 - q * 22 + r() * 8, 1, C(92, 26, 30), 1.6, 7), hue = 322 + r() * 9, rad = 5.600 + r() * .9;
+    for (let i = 0; i < fl(10); i++) { const az = i * GOLD, q = sqrt((i + .4) / 10), e = stem([cos(az) * 4 * q, sin(az) * 4 * q, 0], az, 4 + q * 17, 80 - q * 22 + r() * 8, 1, C(92, 26, 30), 1.6, 7), hue = 322 + r() * 9, rad = 5.600 + r() * .9;
       for (let k = 1; k < 5; k++) leaf(e.f(k * .17), az + k * 2.4, .6, 13 - k * 1.5, 3.8, { bend: -1, c0: C(102, 31, 22), c1: C(96, 31, 34) });
       at(e.p, up(e.d, .9), () => { for (let j = 0; j < 17; j++) { const a = j / 17 * TAU + (r() - .5) * .15, b = r(); leaf([cos(a) * 1.7, sin(a) * 1.7, .2], a, -.05 - b * .2, rad, 2, { bend: -.65 - r() * .3, cup: -.3, c0: F(hue - 6, 42, 43 + b * 6), c1: F(hue - 2, 43, 59 + b * 9), shape: 'petal', rib: .9 }); }
         blob([0, 0, .6], 2.2, 1.7, C(20, 60, 20), C(22, 62, 22), 1); for (let j = 0; j < 95; j++) { const z = 1 - j / 95, q = sqrt(1 - z * z), a = j * GOLD, n = [cos(a) * q, sin(a) * q, z]; leaf([n[0] * 2.1, n[1] * 2.1, .6 + n[2] * 1.6], a, Math.asin(z), 1.05, .34, { c0: C(14, 66, 26), c1: C(30 + z * 8, 88, 46 + z * 10), seg: 1, shape: 'grass', cup: 0 }); } }); }
   } },
   rudbekia: { R: 26, H: 60, draw(r) {
     mound(r, 330, 21, 33, 9, 4, 97, 33, 30);
-    for (let i = 0; i < 24; i++) { const az = i * GOLD, q = sqrt((i + .3) / 24), e = stem([cos(az) * 8 * q, sin(az) * 8 * q, 8], az, 3 + q * 16, 44 - q * 15 + r() * 9, .7, C(88, 28, 28), 1.5), rad = 3.700 + r() * .7;
+    for (let i = 0; i < fl(24); i++) { const az = i * GOLD, q = sqrt((i + .3) / 24), e = stem([cos(az) * 8 * q, sin(az) * 8 * q, 8], az, 3 + q * 16, 44 - q * 15 + r() * 9, .7, C(88, 28, 28), 1.5), rad = 3.700 + r() * .7;
       at(e.p, up(e.d, .8), () => { for (let j = 0; j < 13; j++) { const a = j / 13 * TAU + (r() - .5) * .12, b = r(); leaf([cos(a) * 1, sin(a) * 1, 0], a, .14 + b * .12, rad, 1.75, { bend: -.35 - r() * .25, cup: -.2, c0: F(36, 95, 44), c1: F(44 + b * 4, 96, 51 + b * 6), shape: 'tip', rib: .88, seg: 3 }); }
         blob([0, 0, .35], 1.3, 1.15, C(18, 45, 8), C(20, 42, 13), 1); for (let j = 0; j < 46; j++) { const z = 1 - j / 50, q = sqrt(1 - z * z), a = j * GOLD; blob([cos(a) * q * 1.3, sin(a) * q * 1.3, .35 + z * 1.15], .16, .2, C(20, 40, 10), C(28, 45, 24)); } }); }
   } },
   rozplenica: { R: 44, H: 70, draw(r) {
     for (let i = 0; i < 520; i++) { const az = i * GOLD + r(), q = sqrt(r()) * 6, e = .75 + r() * .75; leaf([cos(az) * q, sin(az) * q, 0], az, e, 42 + r() * 26, .95, { bend: -1.1 - r() * .9, cup: .5, c0: C(84, 28, 20), c1: C(70 + r() * 14, 36, 42 + r() * 16), seg: 7, shape: 'grass', rib: 1.25 }); }
-    for (let i = 0; i < 30; i++) { const az = i * GOLD, q = sqrt(i / 30), e = stem([cos(az) * 4 * q, sin(az) * 4 * q, 10], az, 5 + q * 30, 58 - q * 17 + r() * 6, .4, C(66, 26, 42), 2), h = 22 + r() * 12;
+    for (let i = 0; i < fl(30); i++) { const az = i * GOLD, q = sqrt(i / 30), e = stem([cos(az) * 4 * q, sin(az) * 4 * q, 10], az, 5 + q * 30, 58 - q * 17 + r() * 6, .4, C(66, 26, 42), 2), h = 22 + r() * 12;
       at(e.p, norm([e.d[0], e.d[1], e.d[2] * .8]), () => { for (let k = 0; k < 170; k++) { const t = r(), a = r() * TAU, w = sin(PI * min(1, .12 + t * .86)); leaf([cos(a) * .4, sin(a) * .4, t * 10 - 1.5], a, .55 + r() * .5, 1.2 + w * 1.5, .2, { c0: C(h, 34, 44), c1: C(h + 8, 36, 72 + r() * 16), seg: 1, shape: 'grass', cup: 0 }); } for (let k = 0; k < 26; k++) blob([(r() - .5) * .7, (r() - .5) * .7, k * .36 - 1], .42, .6, C(h, 32, 44), C(h, 32, 60)); }); }
   } },
   czosnek: { R: 12, H: 88, draw(r) {
     for (let i = 0; i < 6; i++) leaf([0, 0, 0], i * 1.05 + r() * .4, 1.05, 21 + r() * 6, 3, { bend: -1.5 - r() * .5, cup: .5, c0: C(92, 30, 27), c1: C(78, 34, 42), seg: 7, shape: 'strap' });
-    const e = stem([0, 0, 0], r() * TAU, 3, 78 + r() * 8, 1.1, C(88, 27, 36), 1.4, 8), hue = 280 + r() * 10;
+    if (!FL) return; const e = stem([0, 0, 0], r() * TAU, 3, 78 + r() * 8, 1.1, C(88, 27, 36), 1.4, 8), hue = 280 + r() * 10;
     at(e.p, [0, 0, 1], () => { blob([0, 0, 2], 3.8, 3.8, C(280, 34, 26), C(280, 34, 34), 1); for (let i = 0; i < 260; i++) { const z = 1 - 2 * (i + .5) / 260, q = sqrt(1 - z * z), a = i * GOLD, n = [cos(a) * q, sin(a) * q, z], R = 5.700 + r() * .7, p = [n[0] * R, n[1] * R, 2 + n[2] * R], b = r(); leaf([n[0], n[1], 2 + n[2]], a, Math.asin(z), R - 1, .16, { c0: C(285, 20, 34), c1: C(285, 30, 45), seg: 1, cup: 0 });
       at(p, n, () => { for (let j = 0; j < 6; j++) leaf([0, 0, 0], j / 6 * TAU + b, .2, 1.35, .68, { c0: F(hue, 44, 40 + b * 8), c1: F(hue + 6, 50, 58 + b * 12), seg: 1, shape: 'tip', cup: 0 }); blob([0, 0, .25], .2, .25, C(110, 25, 40)); }); } });
   } },
   tulipan: { R: 9, H: 40, draw(r, v) {
     const [h, s, l] = [[353, 72, 38], [336, 58, 58], [45, 90, 52], [16, 82, 50]][TINT ? 0 : v % 4];
     for (let i = 0; i < 4; i++) leaf([0, 0, 0], i * 2.2 + r(), 1.25 - i * .06, 23 - i * 3, 5.200 - i * .6, { bend: -.75 - r() * .4, cup: .75, c0: C(122, 17, 29), c1: C(112, 20, 43), seg: 7, wave: .35 });
-    const e = stem([0, 0, 0], r() * TAU, 2, 33 + r() * 5, .95, C(96, 27, 41), 1.4);
+    if (!FL) return; const e = stem([0, 0, 0], r() * TAU, 2, 33 + r() * 5, .95, C(96, 27, 41), 1.4);
     at(e.p, up(e.d, 2), () => { for (let j = 0; j < 6; j++) { const a = j / 6 * TAU, inn = j % 2; leaf([cos(a) * .35, sin(a) * .35, 0], a, inn ? .62 : .5, 8.6, 5.4, { bend: inn ? 1.45 : 1.5, cup: .55, c0: F(h + 8, s, l * .98), c1: F(h, s, l * 1.22), seg: 7, shape: 'tip', rib: .9 }); } for (let j = 0; j < 6; j++) { const a = j * 1.05; blob([cos(a) * .8, sin(a) * .8, 3.2], .22, .9, C(300, 20, 12)); } });
   } },
   piwonia: { R: 42, H: 64, draw(r) {
     for (let i = 0; i < 12; i++) stem([(r() - .5) * 9, (r() - .5) * 9, 0], i * GOLD, 22, 42, 1, C(60, 25, 26));
     mound(r, 900, 37, 56, 11, 3.700, 102, 31, 28, { shape: 'lance' });
-    for (let i = 0; i < 12; i++) { const az = i * GOLD + .4, q = sqrt((i + .2) / 12), e = stem([cos(az) * 10 * q, sin(az) * 10 * q, 22], az, 6 + q * 20, 37 - q * 15 + r() * 4, 1, C(90, 28, 28)), hue = 336 + r() * 8;
+    for (let i = 0; i < fl(12); i++) { const az = i * GOLD + .4, q = sqrt((i + .2) / 12), e = stem([cos(az) * 10 * q, sin(az) * 10 * q, 22], az, 6 + q * 20, 37 - q * 15 + r() * 4, 1, C(90, 28, 28)), hue = 336 + r() * 8;
       if (i % 5 === 4) { at(e.p, up(e.d), () => { blob([0, 0, 1.2], 1.9, 1.9, C(100, 30, 34), F(hue, 55, 62), 1); }); continue; }
       at(e.p, up(e.d, .9), () => { const N = 74; for (let j = 0; j < N; j++) { const t = j / N, a = j * GOLD, b = r(), el = .02 + t * 1.4 + (r() - .5) * .2, q0 = .5 + (1 - t) * .7; leaf([cos(a) * q0, sin(a) * q0, t * 1.6], a, el, 7.3 - t * 3 + r(), 5 - t * 2.4, { bend: .35 + t * .5, cup: .5, c0: F(hue - 4, 72, 56 + b * 7), c1: F(hue, 78, 79 - t * 5 + b * 7), seg: 4, shape: 'petal', rib: .97, wave: .3, roll: (r() - .5) * .4 }); } for (let j = 0; j < 5; j++) leaf([0, 0, -.6], j * 1.26, -.1, 4, 2, { c0: C(100, 30, 26), c1: C(98, 30, 32) }); }); }
   } },
   funkia: { R: 32, H: 34, draw(r) {
     const cols = [-1, -.76, -.5, -.25, 0, .25, .5, .76, 1];
     for (let i = 0; i < 40; i++) { const t = i / 40, az = i * GOLD + r() * .2, lean = 21 * (1 - t) + 2, h = 9 + t * 19 + r() * 3, e = stem([cos(az) * 2, sin(az) * 2, 0], az, lean, h, .9, C(92, 28, 42), 1.5), k = 1.1 - t * .42 + r() * .1, L = 30 + r() * 6; leaf(e.p, az + (r() - .5) * .35, .35 + t * .75, 17 * k, 12.5 * k, { bend: -1.05 - r() * .25, cup: .22, roll: (r() - .5) * .3, c0: C(126, 24, L * .88), c1: C(118, 25, L * 1.05), edge: C(66, 44, 74), seg: 7, shape: 'heart', cols, rib: .85 }); }
-    for (let i = 0; i < 3; i++) { const az = i * 2.1 + r(), e = stem([0, 0, 6], az, 8, 44 + r() * 6, .7, C(96, 22, 42), 1.4); for (let j = 0; j < 12; j++) { const p = e.f(.68 + j * .028); leaf(p, j * GOLD, .35, 3.3, 1.5, { bend: -1.1, cup: .9, c0: C(268, 26, 60), c1: C(268, 34, 80), shape: 'tip', seg: 4 }); } }
+    for (let i = 0; i < fl(3); i++) { const az = i * 2.1 + r(), e = stem([0, 0, 6], az, 8, 44 + r() * 6, .7, C(96, 22, 42), 1.4); for (let j = 0; j < 12; j++) { const p = e.f(.68 + j * .028); leaf(p, j * GOLD, .35, 3.3, 1.5, { bend: -1.1, cup: .9, c0: C(268, 26, 60), c1: C(268, 34, 80), shape: 'tip', seg: 4 }); } }
   } },
   'hortensja-ogrodowa': { R: 54, H: 92, draw(r, v) {
     const hue = [214, 226, 322, 206][TINT ? 0 : v % 4], sat = [50, 42, 48, 46][TINT ? 0 : v % 4];
-    for (let i = 0; i < 10; i++) stem([(r() - .5) * 12, (r() - .5) * 12, 0], i * GOLD, 26, 55, 1.4, C(28, 26, 27), 1.5);
+    for (let i = 0; i < (LV ? 10 : 26); i++) stem([(r() - .5) * 12, (r() - .5) * 12, 0], i * GOLD, 26, 55, 1.4, C(28, 26, 27), 1.5);
     mound(r, 760, 45, 80, 13, 8.500, 98, 31, 31, { wave: .3, rib: 1.2, seg: 5 });
-    for (let i = 0; i < 17; i++) { const t = (i + .6) / 18, az = i * GOLD, z = 1 - t * .86, q = sqrt(1 - z * z), n = [cos(az) * q, sin(az) * q, z], R = 9.500 + r() * 2, o = [n[0] * 50, n[1] * 50, n[2] * 82 + 5], dh = (r() - .5) * 12;
+    for (let i = 0; i < fl(17); i++) { const t = (i + .6) / 18, az = i * GOLD, z = 1 - t * .86, q = sqrt(1 - z * z), n = [cos(az) * q, sin(az) * q, z], R = 9.500 + r() * 2, o = [n[0] * 50, n[1] * 50, n[2] * 82 + 5], dh = (r() - .5) * 12;
       at(o, norm([n[0], n[1], n[2] + .6]), () => { blob([0, 0, 0], R * .8, R * .62, F(hue, 26, 34), F(hue, 30, 44), 1); for (let j = 0; j < 125; j++) { const c = 1 - j / 125 * 1.35, s = sqrt(max(0, 1 - c * c)), a = j * GOLD, m = [cos(a) * s, sin(a) * s, c], b = r(), k = .93 + r() * .12;
         at([m[0] * R * k, m[1] * R * k, m[2] * R * .8 * k], norm([m[0] + (r() - .5) * .5, m[1] + (r() - .5) * .5, m[2]]), () => { const c0 = F(hue + dh + b * 10, sat, 58 + b * 10), c1 = F(hue + dh + b * 14 - 4, sat + 4, 70 + b * 11), ro = r() * 2; for (let p = 0; p < 4; p++) leaf([0, 0, 0], p * PI / 2 + ro, .12, 1.9, 2, { c0, c1, seg: 2, shape: 'petal', cup: .12, rib: .96 }); blob([0, 0, .12], .24, .24, C(200, 30, 78)); }); } }); }
   } },
@@ -129,10 +132,11 @@ const lim = (v, a, b) => max(a, min(b, v)), k = (dl = 0, dh = 0, ds = 0) => C(K[
 const GREEN = C(96, 28, 30), WOOD = C(28, 24, 30);
 // Łodygi rozchodzące się z kępy; fn rysuje kwiat na końcu.
 function stalks(r, n, { r0 = 6, z0 = 4, spread = 12, h = 40, drop = 10, jit = 6, w = .6, c = GREEN, pow = 1.5, leaves = 0, ll = 8, lw = 2.4, lc = [98, 30, 30] }, fn) {
+  if (!FL && leaves < 10) return; // same łodygi kwiatowe, bez liści
   for (let i = 0; i < n; i++) {
     const az = i * GOLD + (r() - .5) * .3, q = sqrt((i + .3) / n), e = stem([cos(az) * r0 * q, sin(az) * r0 * q, z0], az, 1 + q * spread, h - q * drop + (r() - .5) * jit, w, c, pow);
     for (let j = 0; j < leaves; j++) { const t = .08 + j / leaves * .8, s = 1 - t * .5; leaf(e.f(t), j * GOLD + i, .5, ll * s, lw * s, { bend: -.9, c0: C(lc[0] + 4, lc[1], lc[2] * .8), c1: C(lc[0], lc[1], lc[2] * 1.15), seg: 3 }); }
-    fn(e, i, q);
+    if (FL) fn(e, i, q);
   }
 }
 // Kwiat z płatkami w układzie główki.
@@ -164,15 +168,16 @@ function rosette(r, R, n, { open = 1.35, wid = .72, shape = 'petal', dl = 0 } = 
   for (let j = 0; j < n; j++) { const t = j / n, a = j * GOLD, b = r(); leaf([cos(a) * R * .1 * (1 - t), sin(a) * R * .1 * (1 - t), t * R * .22], a, .05 + t * open + (r() - .5) * .12, R * (1 - t * .5), R * wid * (1 - t * .35), { bend: .25 + t * .5, cup: .45, c0: k(dl - 12 - t * 6), c1: k(dl + 6 + b * 6 - t * 8), seg: 3, shape, rib: .97 }); }
 }
 // Punkty na powierzchni krzewu, w których siedzą kwiaty.
-function tops(r, n, R, H, fn, low = .8) { for (let i = 0; i < n; i++) { const t = (i + .5) / n, az = i * GOLD + r() * .3, z = 1 - t * low, q = sqrt(1 - z * z), v = [cos(az) * q, sin(az) * q, z], j = .95 + r() * .08; fn([v[0] * R * j, v[1] * R * j, v[2] * H * j + 2], v, i); } }
-const twigs = (r, n, R, H, w = 1.2, c = WOOD) => { for (let i = 0; i < n; i++) stem([(r() - .5) * 10, (r() - .5) * 10, 0], i * GOLD, R * (.35 + r() * .35), H * (.55 + r() * .3), w, c); };
+function tops(r, n, R, H, fn, low = .8) { if (FL) for (let i = 0; i < n; i++) { const t = (i + .5) / n, az = i * GOLD + r() * .3, z = 1 - t * low, q = sqrt(1 - z * z), v = [cos(az) * q, sin(az) * q, z], j = .95 + r() * .08; fn([v[0] * R * j, v[1] * R * j, v[2] * H * j + 2], v, i); } }
+const twigs = (r, n, R, H, w = 1.2, c = WOOD) => { if (!LV) { n = max(20, n * 2.2); c = c === GREEN ? c : WOOD; } for (let i = 0; i < n; i++) stem([(r() - .5) * 10, (r() - .5) * 10, 0], i * GOLD, R * (.35 + r() * .35), H * (.55 + r() * .3), w, c); };
 // Trawa: źdźbła i opcjonalne wiechy.
 function grass(r, { n = 320, len = 40, wid = .8, h = 84, s = 30, l = 36, bend = 1.2, el = .8, r0 = 5, edge = null, tip = 1.25 }) {
   for (let i = 0; i < n; i++) { const az = i * GOLD + r(), q = sqrt(r()) * r0, L = l * (.85 + r() * .3); leaf([cos(az) * q, sin(az) * q, 0], az, el + r() * (1.5 - el), len * (.65 + r() * .45), wid, { bend: -bend * (.6 + r() * .7), cup: .4, c0: C(h, s * .8, L * .6), c1: C(h - 6 + r() * 10, s, L * tip), seg: 6, shape: 'grass', rib: edge ? .7 : 1.2, edge }); }
 }
 // Kępy liści w kilku kulach (korony drzew i luźne krzewy).
-function cloud(r, lumps, n, fn, core) { for (const [x, y, z, R, Rz] of lumps) { if (core) blob([x, y, z], R * .66, Rz * .66, core[0], core[1], 1); for (let i = 0; i < n; i++) { const c = 1 - 2 * (i + .5) / n, q = sqrt(1 - c * c), a = i * GOLD + r() * .4, d = .72 + r() * .32; fn([x + cos(a) * q * R * d, y + sin(a) * q * R * d, z + c * Rz * d], [cos(a) * q, sin(a) * q, c], a, [x, y, z]); } } }
-function tree(r, { H = 200, R = 62, n = 190, leafOf, core, w = 8, bare = 0 }) {
+function cloud(r, lumps, n, fn, core) { if (LV) for (const [x, y, z, R, Rz] of lumps) { if (core) blob([x, y, z], R * .66, Rz * .66, core[0], core[1], 1); for (let i = 0; i < n; i++) { const c = 1 - 2 * (i + .5) / n, q = sqrt(1 - c * c), a = i * GOLD + r() * .4, d = .72 + r() * .32; fn([x + cos(a) * q * R * d, y + sin(a) * q * R * d, z + c * Rz * d], [cos(a) * q, sin(a) * q, c], a, [x, y, z]); } } }
+function tree(r, { H = 200, R = 62, n = 190, leafOf, core, w = 8, bare = 0, blossom = 0 }) {
+  if (!LV) bare = 1; else if (blossom && !FL) { leafOf = leafy(98, 32, 33, 8.5, 5, r); core = [C(100, 28, 18), C(98, 28, 24)]; n = 250; }
   const t = stem([0, 0, 0], r() * TAU, 5, H * .5, w, C(26, 20, 27), 1.4, 6), L = [[0, 0, H * .78, R * .6, R * .52]];
   for (let i = 0; i < 7; i++) { const a = i / 7 * TAU + r() * .5, z = H * (.56 + (i % 3) * .1), q = R * (.52 + r() * .12); stem(t.f(.55 + i * .06), a, q, z - H * (.3 + i * .025), w * .42, C(26, 20, 25), 1.2); L.push([cos(a) * q, sin(a) * q, z, R * .5, R * .42]); }
   if (bare) for (let i = 0; i < 60; i++) { const l = L[i % 8], a = r() * TAU; stem([l[0] * .5, l[1] * .5, l[2] - R * .3], a, R * .45, R * (.3 + r() * .5), 1.1, C(26, 18, 28), 1.1, 3); }
@@ -185,8 +190,9 @@ function conifer(r, { H, n, f, len, wid, el, bend = 0, h, s, l, shape = 'ovate',
 }
 // Pnącze na drewnianej kratce, zwróconej do patrzącego.
 function climber(r, { H = 165, W = 38, n = 560, len = 9, wid = 6, h = 100, s = 30, l = 30, fl = 16, low = .2, c }, fn) {
+  if (!FL) fl = 0; if (!LV) n = 0;
   const wood = C(30, 32, 42); for (const x of [-W, 0, W]) stem([x, 0, 0], 0, .01, H, 3.2, wood, 1, 2); for (let i = 1; i < 6; i++) stem([-W - 4, -1.5, H * i / 5.5], 0, W * 2 + 8, .01, 2.6, wood, 1, 2);
-  for (let i = 0; i < 4; i++) stem([(i - 1.5) * 8, -2, 0], i * 1.7, 12, H * .85, 1.6, WOOD, 1.2, 8);
+  for (let i = 0; i < (LV ? 4 : 11); i++) stem([(i % 4 - 1.5) * 8, -2, 0], i * 1.7, 12, H * .85, 1.6, WOOD, 1.2, 8);
   for (let i = 0; i < n; i++) { const t = sqrt(r()), x = (r() - .5) * 2.15 * W * (.55 + t * .45), L = l * (.8 + r() * .4), kk = .75 + r() * .5; leaf([x, -2 - r() * 7, H * (.03 + t * 1.0)], -PI / 2 + (r() - .5) * 2.4, .1 + r() * .5, len * kk, wid * kk, { bend: -1 - r() * .5, cup: .25, roll: (r() - .5) * .6, shape: 'ovate', ...(c ? c(r) : { c0: C(h + 4, s, L * .8), c1: C(h - 4, s, L * 1.15) }) }); }
   for (let i = 0; i < fl; i++) { const t = low + (1 - low) * (i + .5) / fl; fn([((i * .618) % 1 - .5) * 1.9 * W, -15 - r() * 2, H * t], norm([(r() - .5) * .9, -1, .55 + r() * .3]), i); }
 }
@@ -201,26 +207,26 @@ Object.assign(ART, {
   'hortensja-krzewiasta': M3(52, 100, r => { bush(r, 44, 78, 620, 13, 8.5, 96, 30, 32); tops(r, 15, 48, 82, (o, n) => at(o, up(n, 1), () => umbel(r, 10.5, 170, { dome: 1.2, pet: 4, s: 1.7, dl: 4 })), .8); }),
   'roza-rabatowa': M3(28, 78, r => { twigs(r, 8, 18, 55, 1, C(100, 25, 25)); mound(r, 420, 23, 58, 6.5, 4, 110, 28, 26); tops(r, 13, 25, 62, (o, n) => at(o, up(n, 1), () => rosette(r, 5.2, 34)), .8); }),
   lilak: M3(50, 150, r => { twigs(r, 9, 34, 120, 2); mound(r, 640, 42, 122, 11, 7.5, 104, 28, 30); tops(r, 26, 44, 124, (o, n) => at(o, norm([n[0] * .8, n[1] * .8 - .2, 1]), () => panicle(r, 20, 6.4, 170, { s: 1.8 })), .75); }),
-  forsycja: M3(58, 125, r => { for (let i = 0; i < 46; i++) { const a = i * GOLD, q = sqrt((i + .5) / 46), e = stem([cos(a) * 5, sin(a) * 5, 0], a, 6 + q * 50, 118 - q * 46, 1.1, C(34, 30, 34), 2, 7); for (let j = 0; j < 34; j++) { const p = e.f(.2 + j * .0235), b = j * GOLD; floret([p[0] + cos(b) * 1.2, p[1] + sin(b) * 1.2, p[2]], [cos(b), sin(b) - .3, .4], 4.6, 4, k(-4), k(6 + r() * 8)); } } }),
+  forsycja: M3(58, 125, r => { for (let i = 0; i < 46; i++) { const a = i * GOLD, q = sqrt((i + .5) / 46), e = stem([cos(a) * 5, sin(a) * 5, 0], a, 6 + q * 50, 118 - q * 46, 1.1, C(34, 30, 34), 2, 7); for (let j = 0; j < 34; j++) { const p = e.f(.2 + j * .0235), b = j * GOLD; if (FL) floret([p[0] + cos(b) * 1.2, p[1] + sin(b) * 1.2, p[2]], [cos(b), sin(b) - .3, .4], 4.6, 4, k(-4), k(6 + r() * 8)); else if (LV) leaf(p, b, .4, 8, 3.4, { bend: -.8, c0: C(100, 30, 26), c1: C(94, 32, 38), seg: 3 }); } } }),
   tawula: M3(36, 62, r => { bush(r, 31, 50, 760, 6, 2.8, 84, 34, 34, { shape: 'lance' }); tops(r, 24, 32, 54, (o, n) => at(o, up(n, 1.2), () => umbel(r, 5, 60, { dome: .35, s: .95 })), .72); }),
-  budleja: M3(56, 150, r => { for (let i = 0; i < 26; i++) { const a = i * GOLD, q = sqrt((i + .4) / 26), e = stem([cos(a) * 5, sin(a) * 5, 0], a, 5 + q * 46, 132 - q * 48, 1.3, C(80, 18, 34), 1.8, 7); for (let j = 0; j < 12; j++) leaf(e.f(.18 + j * .065), j * GOLD, .4, 14, 3.4, { bend: -1.1, c0: C(104, 18, 28), c1: C(98, 20, 40) }); at(e.p, norm([e.d[0] * 1.2, e.d[1] * 1.2, e.d[2] * .9]), () => panicle(r, 21, 2.9, 130, { s: 1.15 })); } }),
+  budleja: M3(56, 150, r => { for (let i = 0; i < 26; i++) { const a = i * GOLD, q = sqrt((i + .4) / 26), e = stem([cos(a) * 5, sin(a) * 5, 0], a, 5 + q * 46, 132 - q * 48, 1.3, C(80, 18, 34), 1.8, 7); for (let j = 0; j < (LV ? 12 : 0); j++) leaf(e.f(.18 + j * .065), j * GOLD, .4, 14, 3.4, { bend: -1.1, c0: C(104, 18, 28), c1: C(98, 20, 40) }); if (FL) at(e.p, norm([e.d[0] * 1.2, e.d[1] * 1.2, e.d[2] * .9]), () => panicle(r, 21, 2.9, 130, { s: 1.15 })); } }),
   rozanecznik: M3(46, 95, r => { bush(r, 40, 78, 560, 12, 4.6, 110, 32, 23, { shape: 'lance', bend: -.5 }); tops(r, 22, 42, 80, (o, n) => at(o, up(n, .8), () => { for (let j = 0; j < 11; j++) { const u = j / 11, a = j * GOLD, q = sqrt(u); at([cos(a) * q * 5.5, sin(a) * q * 5.5, 3 * (1 - u)], [cos(a) * q, sin(a) * q, 1.1 - u * .7], () => disc({ n: 5, rad: 3.3, el: .6, bend: -.8, eye: k(-25), er: .5 })); } }), .85); }),
   bukszpan: M3(26, 50, r => { blob([0, 0, 23], 21, 22, C(106, 30, 12), C(104, 30, 18), 1); cloud(r, [[0, 0, 24, 25, 25]], 1500, leafy(96, 36, 31, 3.2, 2.1, r)); }),
-  wrzos: M3(20, 32, r => { for (let i = 0; i < 95; i++) { const a = i * GOLD, q = sqrt(i / 95), e = stem([cos(a) * 6 * q, sin(a) * 6 * q, 0], a, 1 + q * 12, 27 - q * 10 + r() * 3, .4, C(40, 24, 28)); for (let j = 0; j < 9; j++) leaf(e.f(j * .07), j * GOLD, .7, 2, .5, { c0: C(100, 28, 24), c1: C(94, 30, 34), seg: 1 }); at(e.p, e.d, () => spike(r, 13, .95, 9, 4)); } }),
-  pigwowiec: M3(44, 92, r => { twigs(r, 22, 46, 100, 1.4); cloud(r, [[0, 0, 48, 36, 38]], 300, leafy(100, 34, 32, 5, 2.8, r)); cloud(r, [[0, 0, 48, 38, 40], [0, 0, 44, 26, 30]], 60, (p, n) => at(p, up(n, .3), () => disc({ n: 5, rad: 3, el: .5, er: .8 }))); }),
+  wrzos: M3(20, 32, r => { for (let i = 0; i < 95; i++) { const a = i * GOLD, q = sqrt(i / 95), e = stem([cos(a) * 6 * q, sin(a) * 6 * q, 0], a, 1 + q * 12, 27 - q * 10 + r() * 3, .4, C(40, 24, 28)); for (let j = 0; j < 9; j++) leaf(e.f(j * .07), j * GOLD, .7, 2, .5, { c0: C(100, 28, 24), c1: C(94, 30, 34), seg: 1 }); if (FL) at(e.p, e.d, () => spike(r, 13, .95, 9, 4)); } }),
+  pigwowiec: M3(44, 92, r => { twigs(r, 22, 46, 100, 1.4); cloud(r, [[0, 0, 48, 36, 38]], 300, leafy(100, 34, 32, 5, 2.8, r)); if (FL) cloud(r, [[0, 0, 48, 38, 40], [0, 0, 44, 26, 30]], 60, (p, n) => at(p, up(n, .3), () => disc({ n: 5, rad: 3, el: .5, er: .8 }))); }),
   jasminowiec: M3(48, 132, r => { twigs(r, 12, 36, 110, 1.4); mound(r, 720, 41, 112, 8, 4.6, 94, 32, 33); tops(r, 70, 43, 116, (o, n) => at(o, up(n, .5), () => disc({ n: 4, rad: 3.6, wid: 3.4, er: .9 })), .9); }),
   krzewuszka: M3(50, 112, r => { twigs(r, 12, 40, 95, 1.3); mound(r, 640, 43, 94, 9, 4.4, 94, 32, 31); tops(r, 85, 45, 97, (o, n) => at(o, up(n, .2), () => disc({ n: 5, rad: 3.1, el: .75, bend: -.7, eye: k(22), er: .5 })), .95); }),
   kalina: M3(50, 135, r => { twigs(r, 10, 36, 110, 1.6); mound(r, 600, 43, 112, 11, 8, 100, 30, 30); tops(r, 30, 45, 116, (o, n) => at(o, up(n, .5), () => umbel(r, 6.2, 100, { dome: 1.8, s: 1.35, dl: 3 })), .9); }),
   pieciornik: M3(34, 60, r => { bush(r, 29, 50, 900, 4.2, 2, 100, 26, 33, { shape: 'lance' }); tops(r, 60, 30.5, 53, (o, n) => at(o, up(n, .7), () => disc({ n: 5, rad: 2.5 })), .92); }),
   berberys: M3(34, 66, r => { twigs(r, 16, 30, 64, 1); cloud(r, [[0, 0, 34, 30, 31]], 1700, (p, n) => at(p, n, () => leaf([0, 0, 0], r() * TAU, .2 + r() * .8, 4.4, 2.9, { bend: -.5, c0: k(-12), c1: k(4 + r() * 10), shape: 'ovate', seg: 2 })), [k(-22), k(-16)]); }),
   deren: M3(48, 118, r => { for (let i = 0; i < 30; i++) stem([(r() - .5) * 12, (r() - .5) * 12, 0], i * GOLD, 18 + r() * 24, 74 + r() * 24, 1.5, k(-4), 1.5); mound(r, 470, 41, 106, 10, 6.5, 96, 26, 36, { edge: C(58, 40, 84), cols: [-1, -.7, 0, .7, 1] }); }),
-  oczar: M3(52, 130, r => { for (let i = 0; i < 34; i++) { const a = i * GOLD, q = sqrt((i + .5) / 34), e = stem([cos(a) * 4, sin(a) * 4, 0], a, 8 + q * 44, 122 - q * 44, 1.5, C(28, 16, 32), 1.3, 6); for (let j = 0; j < 9; j++) { const p = e.f(.35 + j * .078); for (let m = 0; m < 14; m++) leaf(p, m * .45 + j, -.3 + r() * 1.4, 5, .85, { bend: r() - .5, c0: C(8, 60, 30), c1: k(r() * 10), shape: 'strap', seg: 2 }); } } }),
+  oczar: M3(52, 130, r => { for (let i = 0; i < 34; i++) { const a = i * GOLD, q = sqrt((i + .5) / 34), e = stem([cos(a) * 4, sin(a) * 4, 0], a, 8 + q * 44, 122 - q * 44, 1.5, C(28, 16, 32), 1.3, 6); for (let j = 0; j < 9; j++) { const p = e.f(.35 + j * .078); if (!FL && LV) for (let m = 0; m < 3; m++) leaf(p, m * 2.1 + j, .4, 10, 7, { bend: -.8, c0: C(98, 28, 28), c1: C(92, 32, 40), shape: 'ovate', seg: 3 }); for (let m = 0; m < fl(14); m++) leaf(p, m * .45 + j, -.3 + r() * 1.4, 5, .85, { bend: r() - .5, c0: C(8, 60, 30), c1: k(r() * 10), shape: 'strap', seg: 2 }); } } }),
   ketmia: M3(42, 132, r => { twigs(r, 12, 26, 112, 1.4); mound(r, 620, 35, 112, 7.5, 5, 98, 30, 31); tops(r, 34, 37, 115, (o, n) => at(o, up(n, .2), () => { disc({ n: 5, rad: 5, wid: 5, el: .35, eye: C(340, 60, 30), er: 1.1 }); blob([0, 0, 2], .5, 1.8, C(50, 40, 84)); }), .95); }),
   // drzewa, pokazane jako młode
-  magnolia: M3(70, 190, r => tree(r, { H: 185, R: 64, n: 12, w: 7, bare: 1, leafOf: (p, n, a, o) => { stem([o[0] * .8, o[1] * .8, o[2] - 12], Math.atan2(p[1] - o[1] * .8, p[0] - o[0] * .8), Math.hypot(p[0] - o[0] * .8, p[1] - o[1] * .8), p[2] - o[2] + 12, 1, C(26, 18, 30), 1.2, 4); at(p, norm([n[0] * .5, n[1] * .5, 1]), () => { for (let j = 0; j < 8; j++) leaf([0, 0, 0], j / 8 * TAU, j % 2 ? .95 : .55, 8, 4.6, { bend: .45, cup: .55, c0: k(-22, 0, 10), c1: k(10), seg: 4, shape: 'petal', rib: .96 }); }); } })),
+  magnolia: M3(70, 190, r => tree(r, { H: 185, R: 64, n: 12, w: 7, bare: 1, blossom: 1, leafOf: (p, n, a, o) => { stem([o[0] * .8, o[1] * .8, o[2] - 12], Math.atan2(p[1] - o[1] * .8, p[0] - o[0] * .8), Math.hypot(p[0] - o[0] * .8, p[1] - o[1] * .8), p[2] - o[2] + 12, 1, C(26, 18, 30), 1.2, 4); at(p, norm([n[0] * .5, n[1] * .5, 1]), () => { for (let j = 0; j < 8; j++) leaf([0, 0, 0], j / 8 * TAU, j % 2 ? .95 : .55, 8, 4.6, { bend: .45, cup: .55, c0: k(-22, 0, 10), c1: k(10), seg: 4, shape: 'petal', rib: .96 }); }); } })),
   'klon-palmowy': M3(74, 165, r => tree(r, { H: 155, R: 66, n: 190, w: 6, core: [k(-20), k(-12)], leafOf: (p, n, a) => { const c0 = k(-12 + r() * 6), c1 = k(2 + r() * 14, r() * 10); const z = r() * TAU; at(p, norm([n[0], n[1], n[2] + .4]), () => { for (let j = 0; j < 5; j++) leaf([0, 0, 0], z + (j - 2) * .6, .25, 9 - abs(j - 2) * 1.4, 2.8, { bend: -.5, c0, c1, seg: 2 }); }); } })),
-  'wisnia-ozdobna': M3(70, 205, r => tree(r, { H: 195, R: 64, n: 95, w: 7, bare: 1, core: [k(-14), k(-6)], leafOf: (p, n) => at(p, n, () => disc({ n: 6, rad: 5.4, rows: 2, dl: r() * 8, er: .5, seg: 2 })) })),
-  'jablon-ozdobna': M3(70, 195, r => { const g = leafy(98, 32, 33, 6.5, 3.8, r); tree(r, { H: 185, R: 64, n: 250, w: 7, core: [C(100, 28, 18), C(98, 28, 24)], leafOf: (p, n, a) => r() < .52 ? at(p, up(n, .2), () => disc({ n: 5, rad: 3.4, dl: r() * 14, er: .5, seg: 2 })) : g(p, n, a) }); }),
+  'wisnia-ozdobna': M3(70, 205, r => tree(r, { H: 195, R: 64, n: 95, w: 7, bare: 1, blossom: 1, core: [k(-14), k(-6)], leafOf: (p, n) => at(p, n, () => disc({ n: 6, rad: 5.4, rows: 2, dl: r() * 8, er: .5, seg: 2 })) })),
+  'jablon-ozdobna': M3(70, 195, r => { const g = leafy(98, 32, 33, 6.5, 3.8, r); tree(r, { H: 185, R: 64, n: 250, w: 7, blossom: 1, core: [C(100, 28, 18), C(98, 28, 24)], leafOf: (p, n, a) => r() < .52 ? at(p, up(n, .2), () => disc({ n: 5, rad: 3.4, dl: r() * 14, er: .5, seg: 2 })) : g(p, n, a) }); }),
   // iglaki
   tuja: M3(28, 165, r => conifer(r, { H: 165, n: 1900, f: t => 27 * min(1, .62 + t * 2) * (1 - t ** 2.1) ** .8, len: 10, wid: 5, el: 1, bend: .2, h: 106, s: 30, l: 28 })),
   cis: M3(32, 105, r => conifer(r, { H: 105, n: 1500, f: t => 30 * min(1, .75 + t) * sqrt(1 - t ** 2.6), len: 8, wid: 1.1, el: .6, h: 116, s: 34, l: 22, shape: 'strap', tuft: 3 })),
@@ -257,7 +263,7 @@ Object.assign(ART, {
   pierwiosnek: M3(14, 20, r => { basal(r, 26, 13, 4.8, 92, 34, 36, { shape: 'ovate', wave: .5, el: .4 }); stalks(r, 15, { r0: 3, spread: 5, h: 14, drop: 4, jit: 3, w: .4 }, e => at(e.p, up(e.d, .5), () => { disc({ n: 5, rad: 2.2, wid: 2.1, eye: C(40, 95, 48), er: .65 }); })); }),
   dzwonek: M3(22, 46, r => { mound(r, 320, 18, 20, 5, 3, 98, 32, 33); stalks(r, 22, { r0: 8, spread: 13, h: 40, drop: 12, w: .5, leaves: 6, ll: 5, lw: 1.5 }, e => { for (let j = 0; j < 5; j++) { const p = e.f(1 - j * .1), a = j * GOLD; at(p, norm([cos(a) * (j ? 1 : .2), sin(a) * (j ? 1 : .2) - .4, .8]), () => disc({ n: 5, rad: 3, wid: 2.4, el: 1.1, bend: -.8, cup: .3, shape: 'tip', eye: C(56, 40, 84), er: .4 })); } }); }),
   bergenia: M3(25, 38, r => { basal(r, 42, 19, 12, 104, 30, 30, { shape: 'ovate', el: .3, bend: -.6 }); stalks(r, 10, { r0: 6, spread: 8, h: 34, drop: 6, w: 1.1, c: C(350, 35, 36) }, e => at(e.p, up(e.d, 1.4), () => umbel(r, 4.6, 34, { dome: .9, s: 1.7, core: 0 }))); }),
-  barwinek: M3(18, 15, r => { for (let i = 0; i < 44; i++) { const a = i * GOLD, e = stem([0, 0, 1], a, 5 + r() * 14, 7 + r() * 5, .4, GREEN, .7); for (let j = 0; j < 11; j++) leaf(e.f(.1 + j * .085), a + (j % 2 ? 1.2 : -1.2), .4, 3.8, 1.9, { bend: -.4, c0: C(114, 34, 20), c1: C(108, 34, 32), seg: 2, shape: 'ovate' }); if (i % 2) at([e.p[0], e.p[1], e.p[2] + 2], [0, -.35, 1], () => disc({ n: 5, rad: 2, wid: 1.7, eye: C(60, 30, 84), er: .35 })); } }),
+  barwinek: M3(18, 15, r => { for (let i = 0; i < 44; i++) { const a = i * GOLD, e = stem([0, 0, 1], a, 5 + r() * 14, 7 + r() * 5, .4, GREEN, .7); for (let j = 0; j < 11; j++) leaf(e.f(.1 + j * .085), a + (j % 2 ? 1.2 : -1.2), .4, 3.8, 1.9, { bend: -.4, c0: C(114, 34, 20), c1: C(108, 34, 32), seg: 2, shape: 'ovate' }); if (FL && i % 2) at([e.p[0], e.p[1], e.p[2] + 2], [0, -.35, 1], () => disc({ n: 5, rad: 2, wid: 1.7, eye: C(60, 30, 84), er: .35 })); } }),
   'floks-plozacy': M3(19, 13, r => { mound(r, 520, 17.5, 9, 2.6, .6, 98, 32, 32, { shape: 'lance' }); tops(r, 230, 18, 10.5, (o, n) => at(o, up(n, .9), () => disc({ n: 5, rad: 1.9, wid: 1.5, eye: k(-28), er: .3, seg: 1 })), .97); }),
   konwalia: M3(12, 23, r => { for (let i = 0; i < 9; i++) leaf([cos(i * GOLD) * 4, sin(i * GOLD) * 4, 0], i * GOLD, 1.15, 20, 7, { bend: -.6, cup: .5, c0: C(106, 32, 26), c1: C(98, 34, 39), seg: 5, shape: 'ovate' }); stalks(r, 5, { r0: 5, spread: 6, h: 20, drop: 3, jit: 2, w: .35 }, e => { for (let j = 0; j < 9; j++) { const p = e.f(.45 + j * .062), a = j * GOLD; blob([p[0] + cos(a) * 1.3, p[1] + sin(a) * 1.3, p[2] - .5], .85, .8, C(80, 22, 84), C(90, 15, 95), 1); } }); }),
   // trawy
@@ -271,10 +277,10 @@ Object.assign(ART, {
   krokus: M3(5, 11, r => { basal(r, 9, 9, .5, 100, 30, 34, { el: .9, shape: 'strap', rib: 1.7 }); stalks(r, 3, { r0: 2.4, z0: 0, spread: 2, h: 6, drop: 1, jit: 1.5, w: .6, c: C(280, 10, 80) }, e => at(e.p, [e.d[0], e.d[1] - .2, 1], () => { for (let j = 0; j < 6; j++) leaf([0, 0, 0], j / 6 * TAU, j % 2 ? 1 : .8, 4.6, 2.3, { bend: .45, cup: .6, c0: k(-10), c1: k(12), shape: 'ovate' }); blob([0, 0, 2], .4, 1.5, C(32, 95, 50)); })); }),
   dalia: M3(28, 82, r => { twigs(r, 8, 14, 60, 1.2, GREEN); mound(r, 320, 24, 60, 10, 5.5, 104, 30, 26); tops(r, 12, 26, 68, (o, n) => at(o, up(n, .7), () => rosette(r, 6.4, 68, { open: 1.45, wid: .36, shape: 'ovate' })), .72); }),
   lilia: M3(14, 92, r => stalks(r, 2, { r0: 4, z0: 0, spread: 4, h: 80, drop: 8, w: 1, leaves: 30, ll: 11, lw: 1.8 }, e => { for (let j = 0; j < 5; j++) { const a = j * 1.26 + .5, s = stem(e.f(1 - j * .035), a, 7, 6 - j, .6, GREEN, 1); at(s.p, norm([cos(a), sin(a) * .7 - .55, .5]), () => { disc({ n: 6, rad: 7.5, wid: 3.6, el: .75, bend: -1.3, shape: 'ovate', eye: null, seg: 5 }); for (let m = 0; m < 6; m++) { const b = m * 1.05; leaf([0, 0, 0], b, 1.1, 5, .25, { c0: C(90, 30, 70), c1: C(90, 30, 70), seg: 1 }); blob([cos(b) * 2.2, sin(b) * 2.2, 4.5], .5, .3, C(16, 70, 26)); } }); } })),
-  hiacynt: M3(9, 25, r => { basal(r, 6, 19, 2.7, 104, 34, 34, { el: 1, shape: 'strap', bend: -.5 }); const e = stem([0, 0, 0], 0, .5, 22, 1.1, C(98, 28, 42)); at(e.p, e.d, () => spike(r, 13, 2.9, 10, 8, 'cup', { taper: .35 })); }),
+  hiacynt: M3(9, 25, r => { basal(r, 6, 19, 2.7, 104, 34, 34, { el: 1, shape: 'strap', bend: -.5 }); if (!FL) return; const e = stem([0, 0, 0], 0, .5, 22, 1.1, C(98, 28, 42)); at(e.p, e.d, () => spike(r, 13, 2.9, 10, 8, 'cup', { taper: .35 })); }),
   szafirek: M3(5, 17, r => { basal(r, 7, 14, .6, 102, 30, 36, { el: .8, shape: 'strap' }); stalks(r, 2, { r0: 1.5, z0: 0, spread: 2, h: 15, drop: 2, jit: 2, w: .4 }, e => at(e.p, e.d, () => spike(r, 5.5, 1, 8, 7))); }),
   przebisnieg: M3(5, 15, r => { basal(r, 6, 11, .9, 130, 16, 40, { el: 1.1, shape: 'strap', bend: -.4 }); stalks(r, 3, { r0: 2, z0: 0, spread: 3, h: 13, drop: 2, jit: 1.5, w: .35 }, e => at(e.p, [e.d[0] * .5, -.3, -1], () => { blob([0, 0, 0], .5, .7, C(110, 34, 34)); for (let j = 0; j < 3; j++) leaf([0, 0, .4], j / 3 * TAU + .5, 1, 3.2, 1.9, { bend: .35, cup: .6, c0: C(90, 12, 90), c1: C(90, 8, 96), shape: 'ovate' }); })); }),
-  mieczyk: M3(12, 108, r => { for (let i = 0; i < 8; i++) leaf([(i - 3.5) * .9, (r() - .5) * 2, 0], i % 2 ? .1 : PI - .1, 1.42 - i * .03, 62 + r() * 12, 3, { bend: -.15, cup: .1, c0: C(104, 28, 28), c1: C(98, 32, 40), shape: 'grass', seg: 5 }); const e = stem([0, 0, 0], 4.6, 4, 102, 1.2, GREEN, 1.6, 8); for (let j = 0; j < 14; j++) { const t = .52 + j * .034, p = e.f(t), s = j > 10 ? .4 : 1 - j * .04, a = -PI / 2 + (j % 2 ? .55 : -.55); at([p[0] + cos(a) * 2, p[1] + sin(a) * 2, p[2]], norm([cos(a), sin(a), .35]), () => disc({ n: 6, rad: 5.4 * s, wid: 3.8 * s, el: .65, bend: -.8, shape: 'ovate', eye: k(22), er: .8 * s })); } }),
+  mieczyk: M3(12, 108, r => { for (let i = 0; i < 8; i++) leaf([(i - 3.5) * .9, (r() - .5) * 2, 0], i % 2 ? .1 : PI - .1, 1.42 - i * .03, 62 + r() * 12, 3, { bend: -.15, cup: .1, c0: C(104, 28, 28), c1: C(98, 32, 40), shape: 'grass', seg: 5 }); if (!FL) return; const e = stem([0, 0, 0], 4.6, 4, 102, 1.2, GREEN, 1.6, 8); for (let j = 0; j < 14; j++) { const t = .52 + j * .034, p = e.f(t), s = j > 10 ? .4 : 1 - j * .04, a = -PI / 2 + (j % 2 ? .55 : -.55); at([p[0] + cos(a) * 2, p[1] + sin(a) * 2, p[2]], norm([cos(a), sin(a), .35]), () => disc({ n: 6, rad: 5.4 * s, wid: 3.8 * s, el: .65, bend: -.8, shape: 'ovate', eye: k(22), er: .8 * s })); } }),
 });
 const SIMILAR = { krzew: 'krzewuszka', roza: 'roza-rabatowa', bylina: 'aster', trawa: 'turzyca', cebulowe: 'tulipan', pnacze: 'powojnik-pozny', drzewo: 'jablon-ozdobna', iglak: 'tuja' };
 function hsl(hex) { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255), x = max(r, g, b), n = min(r, g, b), d = x - n, l = (x + n) / 2; return [d ? 60 * (x === r ? ((g - b) / d + 6) % 6 : x === g ? (b - r) / d + 2 : (r - g) / d + 4) : 0, d ? d / (1 - abs(2 * l - 1)) * 100 : 0, l * 100]; }
@@ -310,15 +316,21 @@ const modelOf = p => Object.hasOwn(ART, p.species) ? p.species : SIMILAR[p.group
 const big = id => ART[id].H > 90 || ART[id].R > 44;
 // Usuwa obrazki narysowane dla kąta el, gdy rabata została pochylona inaczej.
 const forget = el => { for (const k of Object.keys(SPR)) if (SPR[k].el === el) release(k); };
+// Zostawia tylko obrazki z podanego zbioru.
+const only = set => { for (const k of Object.keys(SPR)) if (!set.has(k)) release(k); };
 const release = key => { const s = SPR[key]; if (s) { s.c.width = s.sh.c.width = 0; delete SPR[key]; } };
 // above: obrazek na plan, wyśrodkowany, z miękkim cieniem i bez zapisywania w pamięci.
-// el: kąt patrzenia w stopniach (zwykle 40).
-function sprite(id, v, color, above, el = 40) {
+// el: kąt patrzenia w stopniach (zwykle 40). st: 0 kwitnie, 1 same liście, 2 jesień, 3 bez liści.
+const autumn = (id, dry) => { const d = id.length * 7 % 5 * 5, woody = !['bylina', 'cebulowe'].includes(CATALOG.find(c => c.id === id).group); return dry ? (h, s, l) => [42 + (h - 90) * .1, s * 1.15 + 6, min(80, l * 1.55)] : woody ? (h, s, l) => [14 + d + (h - 55) * .2, min(80, s * 2.1), l * 1.3] : (h, s, l) => [40 + (h - 90) * .2, s * 1.25, l * 1.2]; };
+function sprite(id, v, color, above, el = 40, st = 0) {
   const { SY, EYE, SUN, LX, LY } = above ? ABOVE : sideAt(el);
-  if (big(id)) v %= 2; const own = CATALOG.find(c => c.id === id).color, col = /^#[0-9a-f]{6}$/i.test(color || '') ? color.toLowerCase() : own, key = id + v + col + '@' + el; if (!above && SPR[key]) return SPR[key];
+  if (big(id)) v %= 2; const own = CATALOG.find(c => c.id === id).color, col = /^#[0-9a-f]{6}$/i.test(color || '') ? color.toLowerCase() : own, key = id + v + col + '@' + el + '~' + st; if (!above && SPR[key]) return SPR[key];
   const g = gpu(); if (!g) return null; const S = above ? min(5, 330 / (ART[id].H * .4 + ART[id].R * 2)) : min(4, 640 / (ART[id].H * .8 + ART[id].R)); K = hsl(col); TINT = null;
   if (!ART[id].any && col !== own) { const o = hsl(own); TINT = [K[0] - o[0], min(2, K[1] / max(5, o[1])), K[2] - o[2]]; }
-  buf = []; T = ID; ART[id].draw(rnd(v * 977 + id.length * 131 + id.charCodeAt(0)), v); const data = new Float32Array(buf), n = data.length / 9; buf = [];
+  buf = []; T = ID; 
+  const dry = st === 2 && CATALOG.find(c => c.id === id).group === 'trawa'; FL = !st || dry; LV = st !== 3; AUT = st === 2 ? autumn(id, dry) : null;
+  if (st === 1 && id === 'winobluszcz') K = [102, 32, 32]; if (st === 2 && (id === 'klon-palmowy' || id === 'berberys')) K = [12, 72, 42];
+  try { ART[id].draw(rnd(v * 977 + id.length * 131 + id.charCodeAt(0)), v); } finally { FL = LV = true; AUT = null; } const data = new Float32Array(buf), n = data.length / 9; buf = [];
   const { cv, gl, main, flat, fb, N } = g, back = times(EYE, -1), sunBack = times(SUN, -1), L = ortho(LX, LY, sunBack, [...span(LX, data), ...span(LY, data), ...span(sunBack, data)]);
   gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW);
   gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, N, N); gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(flat.p); gl.uniformMatrix4fv(flat.u('V'), false, L); gl.uniform1f(flat.u('drop'), 0); gl.drawArrays(gl.TRIANGLES, 0, n); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -329,5 +341,5 @@ function sprite(id, v, color, above, el = 40) {
   body.sh = shot([...span(SX, data, drop), ...span(SY, data, drop), -400, 400], 1.5, 2, V => { gl.useProgram(flat.p); gl.uniformMatrix4fv(flat.u('V'), false, V); gl.uniform3fv(flat.u('sun'), SUN); gl.uniform1f(flat.u('drop'), 1); gl.drawArrays(gl.TRIANGLES, 0, n); }); body.tri = n / 3; body.key = key; body.el = el;
   return SPR[key] = body;
 }
-return { rnd, ART, sprite, modelOf, release, forget, ready: () => !!gpu() };
+return { rnd, ART, sprite, modelOf, release, forget, only, ready: () => !!gpu() };
 })();
