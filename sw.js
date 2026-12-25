@@ -1,7 +1,7 @@
 // Aplikacja otwiera się od razu z pamięci, a nowsza wersja pobiera się w tle
 // i pojawia przy następnym uruchomieniu. Przy zmianie plików podnieś numer w CACHE.
-const CACHE = 'ogrod-14';
-const FILES = ['./', 'index.html', 'styl.css', 'katalog.js', 'app.js', 'rosliny3d.js', 'rabata3d.js', 'qr.js', 'playfair-display-latin.woff2', 'playfair-display-latin-ext.woff2', 'manifest.webmanifest', 'ikony/terakota-192.png', 'ikony/terakota-512.png', 'ikony/zdrowie.webp'];
+const CACHE = 'ogrod-15';
+const FILES = ['./', 'index.html', 'styl.css', 'katalog.js', 'app.js', 'rosliny3d.js', 'rabata3d.js', 'qr.js', 'ruch.js', 'playfair-display-latin.woff2', 'playfair-display-latin-ext.woff2', 'manifest.webmanifest', 'ikony/terakota-192.png', 'ikony/terakota-512.png', 'ikony/zdrowie.webp'];
 const IMAGES = ['hortensja-bukietowa', 'hortensja-ogrodowa', 'hortensja-krzewiasta', 'roza-rabatowa', 'roza-pnaca', 'lilak', 'forsycja', 'tawula', 'budleja', 'rozanecznik', 'bukszpan', 'wrzos', 'magnolia', 'klon-palmowy', 'tuja', 'cis', 'powojnik-pozny', 'powojnik-wczesny', 'lawenda', 'jezowka', 'rudbekia', 'szalwia', 'kocimietka', 'bodziszek', 'piwonia', 'funkia', 'zurawka', 'floks', 'liliowiec', 'rozchodnik', 'aster', 'ciemiernik', 'rozplenica', 'trzcinnik', 'tulipan', 'narcyz', 'krokus', 'czosnek', 'dalia', 'trawnik', 'pigwowiec', 'jasminowiec', 'krzewuszka', 'kalina', 'pieciornik', 'berberys', 'deren', 'oczar', 'ketmia', 'wisnia-ozdobna', 'jablon-ozdobna', 'jalowiec', 'swierk', 'kosodrzewina', 'glicynia', 'hortensja-pnaca', 'wiciokrzew', 'milin', 'winobluszcz', 'irys', 'ostrozka', 'lubin', 'naparstnica', 'tawulka', 'krwawnik', 'zawilec', 'przywrotnik', 'pierwiosnek', 'dzwonek', 'bergenia', 'barwinek', 'floks-plozacy', 'konwalia', 'kostrzewa', 'turzyca', 'lilia', 'hiacynt', 'szafirek', 'przebisnieg', 'mieczyk'].map(i => `ryciny/${i}.jpg`);
 const HOME = new URL('./', location).pathname;
 self.addEventListener('install', e => e.waitUntil((async () => {

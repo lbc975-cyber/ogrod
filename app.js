@@ -137,6 +137,19 @@ async function weather() {
     localStorage.setItem('pogoda', JSON.stringify(wx)); if (!dlg.open) render();
   } catch { /* bez internetu zostaje ostatnia pogoda */ }
 }
+// Wschód i zachód liczone na urządzeniu ze współrzędnych ogrodu (dokładność około kilku minut).
+function sun(lat, lon, d = new Date()) {
+  const R = Math.PI / 180, day = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()), n = Math.round(day / 864e5 - 10957) + .0008 - lon / 360, m = (357.5291 + .98560028 * n) % 360;
+  const l = m + 1.9148 * Math.sin(m * R) + .02 * Math.sin(2 * m * R) + 282.9372, noon = n + .0053 * Math.sin(m * R) - .0069 * Math.sin(2 * l * R), dec = Math.asin(Math.sin(l * R) * Math.sin(23.44 * R));
+  const w = (Math.sin(-.833 * R) - Math.sin(lat * R) * Math.sin(dec)) / (Math.cos(lat * R) * Math.cos(dec)); if (Math.abs(w) > 1) return null;
+  const h = Math.acos(w) / R / 360, at = x => new Date((x + 10957.5) * 864e5); return { up: at(noon - h), down: at(noon + h), min: Math.round(h * 2880) };
+}
+function sunLine() {
+  const c = config(), s = Number.isFinite(c.lat) && Number.isFinite(c.lon) && sun(c.lat, c.lon), t = d => d.toLocaleTimeString('pl', { hour: '2-digit', minute: '2-digit' });
+  return s ? `<p class="sun"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18M7 18a5 5 0 0110 0M12 9V5M5 12l-2-1.500M19 12l2-1.500"/></svg><span>Słońce od <strong>${t(s.up)}</strong> do <strong>${t(s.down)}</strong>, dzień ${Math.floor(s.min / 60)} h ${s.min % 60} min</span></p>` : '';
+}
+const here = () => new Promise((ok, no) => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => ok(p.coords), e => no(e), { maximumAge: 6e5, timeout: 15000 }) : no({}));
+
 function alertCard() {
   if (!wx || wx.day !== today() || localStorage.getItem('alert') === today()) return '';
   const a = wx.min <= 0 && wet() ? ['Uwaga na przymrozek', `W nocy może być ${Math.round(wx.min)}°C. Okryj włókniną młode i wrażliwe rośliny.`, 'mroz']
@@ -156,7 +169,7 @@ const GIFT = {
   sign: 'Z miłością',
 };
 function gift() {
-  open(`<div class="fan" aria-hidden="true">${['tulipan', 'magnolia', 'roza-rabatowa'].map(i => `<div class="sheet"><img src="ryciny/${i}.jpg" alt=""></div>`).join('')}</div><h2>${esc(GIFT.title)}</h2>${GIFT.text.map(t => `<p>${esc(t)}</p>`).join('')}<p class="sign">${esc(GIFT.sign)}</p><button class="main" data-act="enter">Wejdź do ogrodu</button>`, 'gift');
+  open(`<div class="fan" aria-hidden="true">${['tulipan', 'magnolia', 'roza-rabatowa'].map(i => `<div class="sheet"><img src="ryciny/${i}.jpg" alt=""></div>`).join('')}${moving() ? Ruch.flower() : ''}</div><h2>${esc(GIFT.title)}</h2>${GIFT.text.map(t => `<p>${esc(t)}</p>`).join('')}<p class="sign">${esc(GIFT.sign)}</p><button class="main" data-act="enter">Wejdź do ogrodu</button>`, 'gift');
   dlg.addEventListener('close', () => localStorage.setItem('dedykacja', today()), { once: true });
 }
 // Przeglądarka może skasować dane, gdy brakuje miejsca, chyba że zgodzi się je chronić. Kopii to nie zastępuje.
@@ -215,7 +228,7 @@ function vToday() {
       ${jobsCard(month)}${b.length ? `<section><h2>Kwitnie w ${ML[month]}</h2>${stripOf(b)}</section>` : ''}`];
   }
   const b = bloom(now);
-  return [garden('dzis'), `${top}${alertCard()}${copyCard()}
+  return [garden('dzis'), `${top}${sunLine()}${alertCard()}${copyCard()}
   ${ps.length ? '' : empty('Zacznij od swoich roślin', 'Dodaj rośliny, które rosną w ogrodzie, a tutaj pojawią się prace właśnie dla nich.', '<button class="main" data-act="plant">Dodaj roślinę</button><button data-act="demo">Pokaż przykład</button>') + `<section><h2>Wybierz z rycin</h2><div class="strip">${CATALOG.filter(x => engraving(x.id)).map(card).join('')}</div></section>`}
   ${waterCard()}${jobsCard(now)}${ps.length ? `<section><h2>${b.length ? 'Teraz kwitnie' : 'W Twoim ogrodzie'}</h2>${stripOf(b.length ? b : ps)}</section>` : ''}`];
 }
@@ -341,9 +354,11 @@ function vSettings() {
   <p class="soft">Wczytanie kopii dołącza dane do obecnych. Jeśli coś zmieniło się w obu miejscach, zostaje nowsza wersja.</p></div>
   ${safe === null ? '' : `<div class="card"><h2>Ochrona danych</h2><p>${safe ? 'Włączona. Przeglądarka nie usunie ogrodu sama, gdy zabraknie miejsca.' : 'Wyłączona. Gdy zabraknie miejsca, przeglądarka może usunąć dane ogrodu.'}</p>${safe ? '' : '<div><button data-act="guard">Włącz ochronę</button></div>'}<p class="soft">Ochrona nie obejmuje zgubienia telefonu, odinstalowania ani wyczyszczenia danych przeglądarki. Kopię przechowuj też poza tym urządzeniem.</p></div>`}
   <div class="card"><h2>Dedykacja</h2><div><button data-act="gift">Pokaż dedykację</button></div></div></section><section>
-  <form class="card" data-form="town"><h2>Pogoda</h2><p>${c.city ? `Ustawiona miejscowość: <strong>${esc(c.city)}</strong>` : 'Podaj miejscowość, a zobaczysz temperaturę oraz ostrzeżenia o deszczu, przymrozku i upale.'}</p><label class="f">Miejscowość<input name="q" required maxlength="60" autocomplete="off"></label>
-  <p class="err" role="alert" hidden></p><div class="row"><button>Szukaj</button>${c.city ? '<button type="button" class="danger" data-act="notown">Wyłącz pogodę</button>' : ''}</div>
-  ${towns.length ? `<div class="chips">${towns.map((t, i) => `<button type="button" data-act="town" data-k="${i}">${esc(t.label)}</button>`).join('')}</div>` : ''}<p class="soft">Nazwa miejscowości i jej przybliżone położenie trafiają do serwisu <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>, który podaje prognozę.</p></form>
+  <form class="card" data-form="town"><h2>Lokalizacja ogrodu</h2><p>${c.city ? `Ogród jest tutaj: <strong>${esc(c.city)}</strong>` : 'Wskaż, gdzie jest ogród, a zobaczysz pogodę, wschód i zachód słońca oraz ostrzeżenia o deszczu, przymrozku i upale.'}</p>${sunLine()}
+  <div><button type="button" class="main" data-act="here">Użyj mojego położenia</button></div><p class="soft">Dotknij, gdy jesteś w ogrodzie. Przeglądarka zapyta o zgodę.</p><label class="f">Albo wpisz miejscowość<input name="q" required maxlength="60" autocomplete="off"></label>
+  <p class="err" role="alert" hidden></p><div class="row"><button>Szukaj</button>${c.city ? '<button type="button" class="danger" data-act="notown">Usuń lokalizację</button>' : ''}</div>
+  ${towns.length ? `<div class="chips">${towns.map((t, i) => `<button type="button" data-act="town" data-k="${i}">${esc(t.label)}</button>`).join('')}</div>` : ''}<p class="soft">Zapisuję tylko przybliżone położenie, z dokładnością do około 10 km. Trafia ono, tak jak wpisana nazwa miejscowości, do serwisu <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>, który podaje prognozę.</p></form>
+  ${Ruch.setting()}
   <form class="card" data-form="config"><h2>Nazwa ogrodu</h2><label class="f">Nazwa widoczna u góry<input name="title" maxlength="40" required value="${esc(c.title)}"></label><div><button>Zapisz nazwę</button></div></form>
   ${installEvt ? '<div class="card"><h2>Instalacja</h2><p>Dodaj aplikację do ekranu głównego, żeby otwierać ją jednym dotknięciem.</p><div><button class="main" data-act="install">Zainstaluj</button></div></div>' : ''}
   ${demo ? `<div class="card"><h2>Przykładowy ogród</h2><p>Usunięcie obejmie tylko rośliny dodane jako przykład.</p><div class="row">${demoLeft().length ? '<button data-act="demo">Dołóż przykłady</button>' : ''}<button class="danger" data-act="undemo">Usuń przykładowe rośliny</button></div></div>` : ''}
@@ -363,8 +378,9 @@ function render(focus) {
   const now = new Date().getMonth() + 1, left = thirsty().filter(p => p.watered !== today()).length + tasksFor(now, yearOf(now)).filter(t => !isDone(t.key)).length, b = $('#left');
   b.textContent = left; b.hidden = !left;
   const c = config(); $('#brand').textContent = document.title = c.title;
-  $('#wx').textContent = !c.city ? 'Ustaw pogodę' : wx ? `${c.city}, ${SKY(wx.code)} ${wx.t > 0 ? '+' : ''}${wx.t}°C` : c.city;
+  $('#wx').textContent = !c.city ? 'Ustaw lokalizację' : wx ? `${c.city}, ${SKY(wx.code)} ${wx.t > 0 ? '+' : ''}${wx.t}°C` : c.city;
   if (focus) { scrollTo(0, 0); v.focus({ preventScroll: true }); }
+  Ruch.after(focus, V[r] ? r : 'dzis');
 }
 let tt; function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('on'), 3500); }
 
@@ -527,7 +543,11 @@ const ACT = {
   waterall: async () => { for (const p of thirsty()) if (p.watered !== today()) await setWater(p, true); render(); toast('Podlane'); },
   part: d => { part = part === d.k ? '' : d.k; render(); $('.part[data-k="' + d.k + '"]')?.focus({ preventScroll: true }); $('#odp')?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); },
   diag: async d => { part = ''; await save({ ...items.get(d.id), sick: d.k }); render(); },
-  town: async d => { const { city, lat, lon } = towns[d.k]; towns = []; await save({ ...config(), city, lat, lon }); render(); toast(`Pogoda: ${city}`); await weather(); },
+  here: async () => {
+    toast('Sprawdzam położenie…'); let p; try { p = await here(); } catch (e) { return toast(e.code === 1 ? 'Brak zgody na położenie. Wpisz miejscowość.' : 'Nie udało się ustalić położenia. Wpisz miejscowość.'); }
+    towns = []; await save({ ...config(), city: 'Ogród', lat: +p.latitude.toFixed(1), lon: +p.longitude.toFixed(1) }); render(); toast('Lokalizacja ogrodu zapisana'); await weather();
+  },
+  town: async d => { const { city, lat, lon } = towns[d.k]; towns = []; await save({ ...config(), city, lat, lon }); render(); toast(`Lokalizacja ogrodu: ${city}`); await weather(); },
   notown: async () => { const { city, lat, lon, ...c } = config(); await save(c); wx = null; localStorage.removeItem('pogoda'); render(); },
   lens: async () => { if (navigator.canShare?.({ files: [idFile] })) { try { await navigator.share({ files: [idFile] }); } catch (e) { if (e.name !== 'AbortError') throw e; } } else window.open('https://images.google.com/', '_blank', 'noopener'); },
   idadd: () => { const t = new DataTransfer(); t.items.add(idFile); plantForm(); $('[name=photo]', dlg).files = t.files; },
@@ -965,12 +985,13 @@ function tilt(e) {
 document.addEventListener('pointermove', tilt, { passive: true }); document.addEventListener('pointerdown', tilt, { passive: true });
 document.addEventListener('pointercancel', flatten); document.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') flatten(); });
 document.documentElement.addEventListener('pointerleave', flatten);
-addEventListener('hashchange', () => { if (dlg.open) dlg.close(); filter = ''; tab = 'opieka'; part = ''; pick = ''; drag = null; tagged = null; render(true); sync3d(); });
+addEventListener('hashchange', () => { if (dlg.open) dlg.close(); filter = ''; tab = 'opieka'; part = ''; pick = ''; drag = null; tagged = null; Ruch.go(() => render(true)).then(sync3d); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && db && !dlg.open && !/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName)) { render(); weather(); } });
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (location.hash === '#/ustawienia') render(); });
 addEventListener('appinstalled', () => guard(true));
 
 (async () => {
+  Ruch.splash();
   try { await openDb(); } catch (e) { console.error(e); $('#view').innerHTML = empty('Nie mogę otworzyć zapisanych danych', 'Sprawdź, czy przeglądarka nie działa w trybie prywatnym, i odśwież stronę.', ''); return; }
   // „Udostępnij” z aplikacji YouTube trafia tutaj (share_target w manifeście).
   const q = new URLSearchParams(location.search), shared = ['url', 'text', 'title'].map(k => q.get(k)).filter(Boolean).join(' ');
