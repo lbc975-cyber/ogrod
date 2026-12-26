@@ -364,5 +364,15 @@ function sprite(id, v, color, above, el = 40, st = 0) {
   body.sh = shot([...span(SX, data, drop), ...span(SY, data, drop), -400, 400], 1.5, 2, V => { gl.useProgram(flat.p); gl.uniformMatrix4fv(flat.u('V'), false, V); gl.uniform3fv(flat.u('sun'), SUN); gl.uniform1f(flat.u('drop'), 1); gl.drawArrays(gl.TRIANGLES, 0, n); }); body.tri = n / 3; body.key = key; body.el = el;
   return SPR[key] = body;
 }
-return { rnd, ART, sprite, modelOf, release, forget, only, ready: () => !!gpu() };
+const EVER = ['bukszpan', 'rozanecznik', 'wrzos', 'lawenda', 'bergenia', 'barwinek', 'ciemiernik', 'kostrzewa', 'turzyca', 'zurawka', 'floks-plozacy', 'pieris', 'skimmia', 'ostrokrzew', 'trzmielina'], blooms = p => p.id ? p.bloom || [] : species(p.species)?.bloom || [];
+// Zwraca [wygląd, wzrost]. Wygląd: 0 kwitnie, 1 liście, 2 jesień, 3 bez liści, -1 nie widać nad ziemią.
+function season(p, m) {
+  if (!m) return [0, 1]; const id = p.species, g = species(id)?.group || p.group, bl = blooms(p); if (bl.includes(m) || g === 'iglak') return [0, 1]; if (EVER.includes(id)) return [1, 1];
+  if (EARLY.includes(id)) { const own = species(id).bloom, a = Math.min(...own), b = Math.max(...own); return m === a - 1 ? [1, .6] : m >= a && m <= b + 1 ? [1, 1] : [-1, 1]; }
+  if (g === 'cebulowe') return m < 5 || m > 10 ? [-1, 1] : [m === 10 ? 2 : 1, m === 5 ? .45 : m === 6 ? .75 : 1];
+  if (g === 'trawa') return m < 3 || m > Math.max(9, ...bl) || bl.length && m > Math.max(...bl) ? [2, 1] : m === 3 ? [-1, 1] : [1, m === 4 ? .4 : m === 5 ? .7 : 1];
+  if (['krzew', 'roza', 'pnacze', 'drzewo'].includes(g)) return m > 3 && m < 10 ? [1, 1] : m === 10 ? [2, 1] : [3, 1];
+  return m > 3 && m < 10 ? [1, m === 4 ? .5 : m === 5 ? .8 : 1] : m === 10 ? [2, 1] : m === 11 ? [2, .8] : [-1, 1];
+}
+return { rnd, ART, season, sprite, modelOf, release, forget, only, ready: () => !!gpu() };
 })();

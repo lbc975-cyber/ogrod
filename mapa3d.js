@@ -5,6 +5,16 @@ const Mapa3d = (() => {
   const T = THREE, SRGB = T.SRGBColorSpace, V = (x, y, z) => new T.Vector3(x, y, z), rnd = z => () => (z = (z * 16807) % 2147483647) / 2147483647;
   const small = Math.min(screen.width, screen.height) < 700, lim = (v, a, b) => Math.max(a, Math.min(b, v));
 
+  /* ---------- Śnieg i wieczór ---------- */
+  // Wspólne dla wszystkich materiałów: śnieg leży na powierzchniach zwróconych do góry, a lampy oświetlają to, co jest blisko nich.
+  const AIR = { snow: { value: 0 }, lamps: { value: Array.from({ length: 8 }, () => new T.Vector4()) }, tint: { value: new T.Color(1, 1, 1) } };
+  const GLOW = 'uniform vec4 lamps[8]; float glow(vec3 w) { float g = 0.; for (int i = 0; i < 8; i++) { vec3 d = w - lamps[i].xyz; g += lamps[i].w / (1. + dot(d, d) * .9); } return min(g, 1.6); }';
+  function lit(o) {
+    const m = new T.MeshStandardMaterial(o); m.onBeforeCompile = s => { s.uniforms.snow = AIR.snow; s.uniforms.lamps = AIR.lamps;
+      s.vertexShader = 'varying vec3 vW; varying float vUp;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvec4 wq = vec4(transformed, 1.); vec3 wn = objectNormal;\n#ifdef USE_INSTANCING\nwq = instanceMatrix * wq; wn = mat3(instanceMatrix) * wn;\n#endif\nvW = (modelMatrix * wq).xyz; vUp = normalize(mat3(modelMatrix) * wn).y;');
+      s.fragmentShader = 'uniform float snow; varying vec3 vW; varying float vUp;\n' + GLOW + '\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nfloat lay = abs(vUp) + .1 * sin(vW.x * 2.7 + sin(vW.z * 2.1) * 1.7) * sin(vW.z * 3.3 + vW.x); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.7, .76, .85), snow * smoothstep(.42, .72, lay));').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += (diffuseColor.rgb + .03) * vec3(1., .58, .24) * glow(vW) * 1.5;'); }; return m;
+  }
+
   /* ---------- Tekstury i materiały ---------- */
   const tiles = base => (g, l) => { g.fillStyle = base[3]; g.fillRect(0, 0, 512, 512); for (let y = 0; y < 8; y++) for (let x = -1; x < 8; x++) { const a = x * 64 + (y % 2) * 32 + 1; g.fillStyle = `hsl(${base[0]},${base[1]}%,${base[2] + l() * 7}%)`; g.fillRect(a, y * 64, 62, 58); g.fillStyle = '#ffffff16'; g.fillRect(a, y * 64 + 51, 62, 7); g.fillStyle = '#00000022'; g.fillRect(a, y * 64, 62, 5); } };
   // nazwa: [px szer., px wys., m szer., m wys., rysowanie]
@@ -25,8 +35,8 @@ const Mapa3d = (() => {
   };
   const texs = {}, mats = {}; let aniso = 4;
   const tex = k => texs[k] ||= (() => { const [w, h, , , f] = DRAW[k], c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), rnd(17)); const t = new T.CanvasTexture(c); t.colorSpace = SRGB; t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = aniso; return t; })();
-  const M = (c, r = .85, o = {}) => mats[c + r + JSON.stringify(o)] ||= new T.MeshStandardMaterial({ color: c, roughness: r, ...o });
-  const MT = k => mats['t' + k] ||= new T.MeshStandardMaterial({ map: tex(k), roughness: .9 });
+  const M = (c, r = .85, o = {}) => mats[c + r + JSON.stringify(o)] ||= lit({ color: c, roughness: r, ...o });
+  const MT = k => mats['t' + k] ||= lit({ map: tex(k), roughness: .9 });
   const WOOD = '#b0793f', WHITE = '#f4f1eb', DARK = '#33363a', GLASS = '#a9c8d6';
   const mesh = (g, geo, m, x = 0, y = 0, z = 0) => { const q = new T.Mesh(geo, m); q.position.set(x, y, z); q.castShadow = q.receiveShadow = true; g.add(q); return q; };
   // Prostopadłościan. Nazwa tekstury zamiast koloru układa ją w prawdziwej skali.
@@ -44,7 +54,11 @@ const Mapa3d = (() => {
   const tone = (h, s, l) => new T.Color().setHSL((h / 360 + 1) % 1, s / 100, lim(l / 100, 0, .92), SRGB);
   const leafAt = (l, p, n, w, c) => { n.x += (l() - .5) * 1.3; n.y += l() * .9 - .2; n.z += (l() - .5) * 1.3; n.normalize(); Q.setFromUnitVectors(ZZ, n); Q2.setFromAxisAngle(ZZ, l() * 6.283); const s = w * (.75 + l() * .5); return [new T.Matrix4().compose(p, Q.multiply(Q2), V(s, s * 1.7, s)), tone(c[0] + (l() - .5) * 11, c[1], c[2] * (.95 + l() * .75))]; };
   // balls: [x, y, z, rx, ry, rz, [h, s, l]]. Liście leżą tylko na wierzchu korony, a środek wypełniają ciemne kule.
+  // phase: 2 jesienne liście, 3 same gałęzie.
+  let phase = 0;
+  function twigs(g, balls, l) { const out = [], rod = (a, b, r) => { const d = b.clone().sub(a), h = d.length(); out.push([new T.Matrix4().compose(a.clone().add(b).multiplyScalar(.5), new T.Quaternion().setFromUnitVectors(V(0, 1, 0), d.normalize()), V(r, h, r)), null]); }, low = Math.min(...balls.map(b => b[1])); for (const b of balls) { const c = V(b[0], b[1], b[2]), s = Math.max(b[3], .1), r = Math.max(.008, s * .06); rod(V(0, low * (.45 + l() * .45), 0), c, r * 1.5); for (let i = 0; i < 9; i++) { const u = V(l() - .5, l() * .75 - .1, l() - .5).normalize(); rod(c, c.clone().addScaledVector(u, s * (.7 + l() * .5)), r * .6); } } swarm(g, CUBE, M('#5b4636', 1), out); }
   function foliage(g, balls, cap, l) {
+    if (phase === 3) return twigs(g, balls, l); if (phase === 2) for (const b of balls) b[6] = [8 + l() * 34, 66, 44 + l() * 8];
     const area = b => 4.19 * (b[3] * b[4] + b[3] * b[5] + b[4] * b[5]), all = balls.reduce((s, b) => s + area(b), 0), n = Math.min(cap, all * 110), w = lim(Math.sqrt(.55 * all / n / .6), .06, .5), out = [], v = V(0, 0, 0);
     for (const b of balls) for (let i = Math.ceil(n * area(b) / all); i > 0; i--) {
       const u = l() * 2 - 1, a = l() * 6.283, r = Math.sqrt(1 - u * u), k = .86 + l() * .26; v.set(r * Math.cos(a), u, r * Math.sin(a)); const x = b[0] + v.x * b[3] * k, y = b[1] + v.y * b[4] * k, z = b[2] + v.z * b[5] * k;
@@ -83,7 +97,7 @@ const Mapa3d = (() => {
     }
     for (const [x0, x1, z0, z1] of p.od) { const f = .07; on(dark, x0, x1, z0, z1, .06); on(glass, x0 + f, x1 - f, z0 + f, z1 - f, .075); for (const [q, r] of [[[x0, z0], [x1, z0]], [[x1, z0], [x1, z1]], [[x1, z1], [x0, z1]], [[x0, z1], [x0, z0]]]) quad(dark, [[q[0], top(q[1]) - .02, q[1]], [r[0], top(r[1]) - .02, r[1]], [r[0], top(r[1]) + .06, r[1]], [q[0], top(q[1]) + .06, q[1]]]); }
     const put = (t, m) => { if (!t[0].length) return; const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(t[0], 3)); geo.setAttribute('uv', new T.Float32BufferAttribute(t[1], 2)); geo.computeVertexNormals(); mesh(a, geo, m).receiveShadow = t === tiles; };
-    put(tiles, mats['dach' + look] ||= new T.MeshStandardMaterial({ map: tex(look), roughness: .75, side: T.DoubleSide })); put(dark, M('#2e3135', .7, { side: T.DoubleSide })); put(glass, M('#9fb6c2', .15, { side: T.DoubleSide, metalness: .2 }));
+    put(tiles, mats['dach' + look] ||= lit({ map: tex(look), roughness: .75, side: T.DoubleSide })); put(dark, M('#2e3135', .7, { side: T.DoubleSide })); put(glass, M('#9fb6c2', .15, { side: T.DoubleSide, metalness: .2 }));
     (by.grafit ||= []).push([-xe, -.1, xe, .1, p.szczyt - .06, p.szczyt + .04]); for (const [m, l] of Object.entries(by)) merged(a, m, l);
   }
 
@@ -113,7 +127,7 @@ const Mapa3d = (() => {
   function ribbon(g, pts, w, m, y) {
     const pos = [], uv = [], idx = [], k = DRAW[m]; pts.forEach((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / d * w / 2, nz = (b[0] - a[0]) / d * w / 2; for (const s of [1, -1]) { const x = p[0] + nx * s, z = p[1] + nz * s; pos.push(x, 0, z); uv.push(k ? x / k[2] : 0, k ? z / k[3] : 0); } if (i) { const q = i * 2; idx.push(q - 2, q, q - 1, q - 1, q, q + 1); } });
     const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); geo.setAttribute('normal', new T.Float32BufferAttribute(pos.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); geo.setIndex(idx);
-    const q = mesh(g, geo, k ? mats['r' + m] ||= new T.MeshStandardMaterial({ map: tex(m), roughness: .95, side: T.DoubleSide }) : M(m, .95, { side: T.DoubleSide }), 0, y, 0); q.castShadow = false;
+    const q = mesh(g, geo, k ? mats['r' + m] ||= lit({ map: tex(m), roughness: .95, side: T.DoubleSide }) : M(m, .95, { side: T.DoubleSide }), 0, y, 0); q.castShadow = false;
   }
   const MAKE = {
     dom: (g, t) => t.plan ? exact(g, t.plan, t.w / 100, t.h / 100, t.m || 'grafit') : house(g, t.w / 100, t.h / 100, t.m || 'grafit'),
@@ -128,7 +142,7 @@ const Mapa3d = (() => {
       if (k !== 'gabion') box(g, w + .08, .06, h + .08, DARK, 0, H + .03, 0); },
     plot: (g, t) => { if (t.m === 'lamele') { const w = t.w / 100, H = 1.6, n = Math.max(1, Math.round(w / 2.5)), k = Math.min(500, Math.round(w / .1)), l = rnd(5); for (let i = 0; i <= n; i++) box(g, .06, H + .06, .06, DARK, (i / n - .5) * w, H / 2, -.04); box(g, w, .1, .05, '#8f8c87', 0, .05, 0); for (const y of [.35, .8, 1.25]) box(g, w, .015, .015, DARK, 0, y, -.035); swarm(g, CUBE, M('#ffffff', .9), Array.from({ length: k }, (_, i) => [new T.Matrix4().compose(V(((i + .5) / k - .5) * w, H / 2 + .05, 0), new T.Quaternion(), V(w / k * .93, H - .1, .02)), tone(17, 55, 34 + l() * 8)])); box(g, w, .04, .05, '#8a4a26', 0, H + .01, 0); return; } const w = t.w / 100, wood = (t.m || 'sztachety') === 'sztachety', n = Math.max(1, Math.round(w / 2.2)); for (let i = 0; i <= n; i++) box(g, .08, 1.3, .08, wood ? '#8f6034' : DARK, (i / n - .5) * w, .65, 0); for (const y of [.35, 1.05]) box(g, w, .07, .04, wood ? '#9a6a3a' : DARK, 0, y, 0); const k = Math.min(400, Math.round(w / (wood ? .17 : .12))), l = rnd(9); swarm(g, CUBE, M('#ffffff', .9), Array.from({ length: k }, (_, i) => [new T.Matrix4().compose(V(((i + .5) / k - .5) * w, .67, .035), new T.Quaternion(), V(wood ? .1 : .025, 1.15, .025)), wood ? tone(29, 42, 42 + l() * 10) : tone(215, 6, 24)])); },
     zywoplot: (g, t, cap) => { const w = t.w / 100, h = t.h / 100, H = 1.3, l = rnd(7), A = [w * h, w * H, w * H, h * H, h * H], all = A.reduce((a, b) => a + b), n = Math.min(cap * 1.6, all * 330), size = lim(Math.sqrt(.8 * all / n / .6), .06, .4), out = []; A.forEach((s, f) => { for (let i = Math.round(n * s / all); i > 0; i--) { const u = l() - .5, v = l() - .5, k = (l() - .5) * .08, [p, q] = [[V(u * w, H + k, v * h), V(0, 1, 0)], [V(u * w, l() * H, h / 2 + k), V(0, 0, 1)], [V(u * w, l() * H, -h / 2 + k), V(0, 0, -1)], [V(w / 2 + k, l() * H, v * h), V(1, 0, 0)], [V(-w / 2 + k, l() * H, v * h), V(-1, 0, 0)]][f]; out.push(leafAt(l, p, q, size, [108, 33, 30])); } }); swarm(g, LEAF, M('#ffffff', .75, { side: T.DoubleSide }), out); box(g, w * .98, H * .98, h * .94, '#3a5029', 0, H * .49, 0); },
-    drzewo: (g, t, cap) => (TREES[t.m] || TREES.lisciaste)(g, t.w / 100, cap, rnd(t.id.length * 131 + t.id.charCodeAt(t.id.length - 1) * 977 + 5)),
+    drzewo: (g, t, cap) => { phase = ['sosna', 'kolumna', 'formowane'].includes(t.m) ? 0 : t.f || 0; try { (TREES[t.m] || TREES.lisciaste)(g, t.w / 100, cap, rnd(t.id.length * 131 + t.id.charCodeAt(t.id.length - 1) * 977 + 5)); } finally { phase = 0; } },
     oczko: (g, t) => {
       const a = t.w / 200, b = t.h / 200, l = rnd(11), ring = [], per = Math.PI * (a + b), n = Math.round(per / .26); for (let i = 0; i < n; i++) { const f = i / n * 6.283, s = .13 + l() * .09; ring.push([new T.Matrix4().compose(V(Math.cos(f) * (a - .12), .05, Math.sin(f) * (b - .12)), new T.Quaternion().setFromEuler(new T.Euler(l(), l() * 6, l())), V(s * 1.25, s * .75, s)), tone(35 + l() * 20, 7, 52 + l() * 22)]); }
       const w = mesh(g, DISC, M('#3f7787', .12, { metalness: .25 }), 0, .03, 0); w.scale.set(a - .1, 1, b - .1); w.castShadow = false; const deep = mesh(g, DISC, M('#2f6474', .12, { metalness: .25 }), 0, .034, 0); deep.scale.set(a * .6, 1, b * .55); deep.castShadow = false; swarm(g, new T.IcosahedronGeometry(1, 1), M('#ffffff', .95), ring);
@@ -145,13 +159,14 @@ const Mapa3d = (() => {
   /* ---------- Rośliny: obrazki z rabaty 3D zwrócone do patrzącego ---------- */
   const pics = new Map(), jobs = []; let busy = false;
   const blob = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, '#1a240c8c'); r.addColorStop(.55, '#1a240c4d'); r.addColorStop(1, '#00000000'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), transparent: true, depthWrite: false }); })();
-  function billboard(map) { const m = new T.MeshBasicMaterial({ map, alphaTest: .35, toneMapped: false }); m.alphaToCoverage = true; m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <project_vertex>', 'vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4( 0., 0., 0., 1. ); mvPosition.xy += transformed.xy * instanceMatrix[0][0]; mvPosition.z += .3 * instanceMatrix[0][0]; gl_Position = projectionMatrix * mvPosition;'); }; return m; }
+  function billboard(map) { const m = new T.MeshBasicMaterial({ map, alphaTest: .35, toneMapped: false }); m.alphaToCoverage = true; m.onBeforeCompile = s => { s.uniforms.lamps = AIR.lamps; s.uniforms.tint = AIR.tint; s.fragmentShader = 'uniform vec3 tint; varying float vG;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= tint + vec3(1., .66, .34) * vG;'); s.vertexShader = 'varying float vG;\n' + GLOW + '\n' + s.vertexShader.replace('#include <project_vertex>', 'vG = glow((modelMatrix * instanceMatrix * vec4(0., .4, 0., 1.)).xyz); vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4( 0., 0., 0., 1. ); mvPosition.xy += transformed.xy * instanceMatrix[0][0]; mvPosition.z += .3 * instanceMatrix[0][0]; gl_Position = projectionMatrix * mvPosition;'); }; return m; }
   function picture(p, v) {   // obrazek zmniejszony do wielkości, w jakiej widać go na mapie
-    const R = ROSLINY3D, s = R.sprite(R.modelOf(p), v, p.color); if (!s) return null; const k = Math.min(1, 200 / Math.max(s.c.width, s.c.height)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(s.c.width * k)); c.height = Math.max(1, Math.round(s.c.height * k)); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.filter = 'brightness(1.12) saturate(1.08)'; x.drawImage(s.c, 0, 0, c.width, c.height);
+    const R = ROSLINY3D, s = R.sprite(R.modelOf(p), v, p.color, false, 40, p.st || 0); if (!s) return null; const k = Math.min(1, 200 / Math.max(s.c.width, s.c.height)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(s.c.width * k)); c.height = Math.max(1, Math.round(s.c.height * k)); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.filter = 'brightness(1.12) saturate(1.08)'; x.drawImage(s.c, 0, 0, c.width, c.height); if (p.sn) { x.filter = 'none'; x.globalCompositeOperation = 'source-atop'; const f = x.createLinearGradient(0, 0, 0, c.height); f.addColorStop(0, '#f4f8ffd0'); f.addColorStop(.45, '#f4f8ff70'); f.addColorStop(1, '#f4f8ff18'); x.fillStyle = f; x.fillRect(0, 0, c.width, c.height); }
     const w = s.c.width / s.res / 100, h = s.c.height / s.res / 100, map = new T.CanvasTexture(c); map.colorSpace = SRGB; const geo = new T.PlaneGeometry(w, h).translate(w / 2 - s.ax / s.res / 100, s.ay / s.res / 100 - h / 2, 0), out = { geo, mat: billboard(map) }; R.release(s.key); return out;
   }
+  const picId = s => `${s.p.species || s.p.group}|${s.p.color}|${s.v}|${s.p.st || 0}|${s.p.sn || 0}`;
   function greens(g, spots, y) {
-    const by = new Map(); for (const s of spots) { const k = `${s.p.species || s.p.group}|${s.p.color}|${s.v}`; if (!by.has(k)) by.set(k, []); by.get(k).push(s); }
+    const by = new Map(); for (const s of spots) { const k = picId(s); if (!by.has(k)) by.set(k, []); by.get(k).push(s); }
     if (spots.length) { const sh = swarm(g, DISC, blob, spots.map(s => [new T.Matrix4().compose(V(s.x + s.r * .15, y + .012, s.z - s.r * .1), new T.Quaternion(), V(s.r * .95, 1, s.r * .75)), null]), false); sh.receiveShadow = false; sh.renderOrder = 1; }
     for (const [k, l] of by) jobs.push(() => { if (!g.parent && !g.userData.live) return; let x = pics.get(k); if (x === undefined) pics.set(k, x = picture(l[0].p, l[0].v)); if (!x) return; const im = swarm(g, x.geo, x.mat, l.map(s => [new T.Matrix4().makeScale(s.k, s.k, s.k).setPosition(s.x, y, s.z), null]), false); im.receiveShadow = false; im.renderOrder = 2; im.userData.keep = true; draw(); });
     work();
@@ -159,33 +174,44 @@ const Mapa3d = (() => {
   function work() { if (busy || !jobs.length) return; busy = true; setTimeout(async () => { try { if (typeof ROSLINY3D !== 'object') await script('rosliny3d.js'); const t = performance.now(); while (jobs.length && performance.now() - t < 14) jobs.shift()(); } catch (e) { console.warn(e); jobs.length = 0; } busy = false; work(); }, 8); }
 
   /* ---------- Scena ---------- */
-  const R = new T.WebGLRenderer({ antialias: true, alpha: true }), scene = new T.Scene(), world = new T.Group(), sun = new T.DirectionalLight('#fff6e8', 3), persp = new T.PerspectiveCamera(28, 1, 1, 900), top = new T.OrthographicCamera(-1, 1, 1, -1, 1, 200), cv = R.domElement;
+  const R = new T.WebGLRenderer({ antialias: true, alpha: true }), scene = new T.Scene(), world = new T.Group(), sun = new T.DirectionalLight('#fff6e8', 3), sky = new T.HemisphereLight('#dcebf5', '#a5a294', 2.25), persp = new T.PerspectiveCamera(28, 1, 1, 900), top = new T.OrthographicCamera(-1, 1, 1, -1, 1, 200), cv = R.domElement;
   R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap; R.shadowMap.autoUpdate = false; R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1; aniso = Math.min(8, R.capabilities.getMaxAnisotropy()); cv.className = 'scena'; cv.setAttribute('aria-hidden', 'true');
-  scene.add(world, sun, sun.target, new T.HemisphereLight('#dcebf5', '#a5a294', 2.25)); sun.castShadow = true; sun.shadow.mapSize.setScalar(small ? 2048 : 4096); sun.shadow.bias = -.0007; sun.shadow.normalBias = .04;
-  let ground = null, gKey = '', size = { w: 20, h: 20 }, isFlat = false, box0 = null, onframe = null, queued = 0, lost = false; const live = new Map(), eye = { yaw: -.5, tilt: .78, zoom: 1, x: 0, z: 0 };
+  scene.add(world, sun, sun.target, sky); sun.castShadow = true; sun.shadow.mapSize.setScalar(small ? 2048 : 4096); sun.shadow.bias = -.0007; sun.shadow.normalBias = .04;
+  let ground = null, gKey = '', size = { w: 20, h: 20 }, isFlat = false, box0 = null, onframe = null, queued = 0, lost = false; const live = new Map(), eye = { yaw: -.5, tilt: .78, zoom: 1, x: 0, z: 0, lift: 0 }; let cam = eye;
   cv.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; }); cv.addEventListener('webglcontextrestored', () => { lost = false; R.shadowMap.needsUpdate = true; draw(); });
   const drop = g => { g.userData.live = false; world.remove(g); g.traverse(o => { if (o.isInstancedMesh) o.dispose(); if (o.geometry && !o.userData.keep && ![LEAF, BALL, CUBE, DISC].includes(o.geometry)) o.geometry.dispose(); }); };
   function lawn(w, h) {
     if (ground) drop(ground); ground = new T.Group(); world.add(ground); const n = Math.min(60, Math.ceil(w)), m = Math.min(60, Math.ceil(h)), geo = new T.PlaneGeometry(w, h, n, m).rotateX(-Math.PI / 2), uv = geo.attributes.uv, p = geo.attributes.position, col = [];
     for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), v = .93 + .07 * Math.sin(x * .55 + Math.sin(z * .4) * 1.6) * Math.cos(z * .47 + x * .13); uv.setXY(i, x / 4, z / 4); col.push(v, v, v * .97); } geo.setAttribute('color', new T.Float32BufferAttribute(col, 3));
-    const q = mesh(ground, geo, mats.lawn ||= new T.MeshStandardMaterial({ map: tex('trawa'), roughness: 1, vertexColors: true })); q.castShadow = false; box(ground, w, .5, h, 'ziemia', 0, -.262, 0).castShadow = false; box(ground, w + .02, .07, h + .02, '#6d8a47', 0, -.045, 0).castShadow = false;
+    const q = mesh(ground, geo, mats.lawn ||= lit({ map: tex('trawa'), roughness: 1, vertexColors: true })); q.castShadow = false; box(ground, w, .5, h, 'ziemia', 0, -.262, 0).castShadow = false; box(ground, w + .02, .07, h + .02, '#6d8a47', 0, -.045, 0).castShadow = false;
     const r = Math.hypot(w, h) / 2 + 2, c = sun.shadow.camera; sun.position.set(-.62 * r * 2, 1.25 * r * 2, .72 * r * 2); c.left = c.bottom = -r; c.right = c.top = r; c.near = r * .5; c.far = r * 6; c.updateProjectionMatrix();
   }
   const place = (g, t) => { g.position.set(t.x / 100 - size.w / 2, 0, t.y / 100 - size.h / 2); g.rotation.y = -(t.r || 0) * Math.PI / 180; };
   // list: elementy mapy, a przy rabatach i ścieżkach także line (punkty w cm) oraz spots.
-  function sync(w, h, list) {
+  // Pora roku i dnia: month 0 to zawsze lato, night zapala lampy i okna.
+  const LAWN = { 1: '#ded8b4', 2: '#ded8b4', 3: '#e4dfba', 4: '#f2f4d6', 9: '#fbf3da', 10: '#f1e6c2', 11: '#e0d6b0', 12: '#ded8b4' };
+  function mood(list, month, night) {
+    AIR.snow.value = [12, 1, 2].includes(month) ? 1 : 0; mats.lawn?.color.set(LAWN[month] || '#ffffff'); sun.color.set(night ? '#8ea6e6' : '#fff6e8'); const white = AIR.snow.value; sun.intensity = night ? .85 : white ? 2.5 : 3; sky.color.set(night ? '#6d86c8' : '#dcebf5'); sky.groundColor.set(night ? '#4a4a5e' : '#a5a294'); sky.intensity = night ? .8 : white ? 1.5 : 2.25; AIR.tint.value.set(night ? '#7683ad' : '#ffffff');
+    const W = (m, c, k) => { m.emissive.set(night ? c : '#000000'); m.emissiveIntensity = night ? k : 1; }; W(M(...SKIN.szyba), '#ffb055', .85); W(M(GLASS), '#ffb055', .85); W(M('#9fb6c2', .15, { side: T.DoubleSide, metalness: .2 }), '#ffa850', .4); const lamp = M(...SKIN.lampa); lamp.emissive.set(night ? '#ffd08a' : '#c77a18'); lamp.emissiveIntensity = night ? 2.4 : .8;
+    const at = []; if (night) for (const t of list) if (t.kind === 'dom') { const p = t.plan, sw = t.w / 100, sh = t.h / 100, turn = !p && sh > sw, L = Math.max(sw, sh), S = Math.min(sw, sh), g = live.get(t.id).g; g.updateMatrixWorld(true); for (const q of p ? p.bx.filter(b => b[0] === 'lampa').map(b => V((b[1] + b[3]) / 2 * sw / p.w, (b[5] + b[6]) / 2, (b[2] + b[4]) / 2 * sh / p.h)) : [-.32, .32].map(f => V(L * f, 2.2, S / 2 + .35))) { q.z += Math.sign(q.z) * .15; if (turn) q.applyAxisAngle(V(0, 1, 0), Math.PI / 2); at.push(q.applyMatrix4(g.matrixWorld)); } }
+    AIR.lamps.value.forEach((v, i) => at[i] ? v.set(at[i].x, at[i].y, at[i].z, 1) : v.set(0, 0, 0, 0));
+  }
+  // Długie oglądanie różnych pór roku nie może zapełnić pamięci telefonu.
+  function prune(list) { if (pics.size < 220) return; const use = new Set(list.flatMap(t => t.spots || []).map(picId)); for (const [k, x] of pics) if (!use.has(k)) { if (x) { x.mat.map.dispose(); x.mat.dispose(); x.geo.dispose(); } pics.delete(k); } }
+  function sync(w, h, list, month = 0, night = false) {
     size = { w: w / 100, h: h / 100 }; if (gKey !== w + 'x' + h) { gKey = w + 'x' + h; lawn(size.w, size.h); }
     const trees = list.filter(t => t.kind === 'drzewo' || t.kind === 'zywoplot').length, cap = (small ? .6 : 1) * (trees <= 8 ? 9000 : trees <= 25 ? 3500 : 1200), on = new Set();
     for (const t of list) { on.add(t.id); const { x, y, r, ...rest } = t, key = JSON.stringify(rest) + cap; let q = live.get(t.id); if (!q || q.key !== key) { if (q) drop(q.g); q = { key, g: new T.Group() }; q.g.userData.live = true; if (t.kind === 'rabata') bed(q.g, t); else if (t.kind === 'roslina') greens(q.g, t.spots, .01); else MAKE[t.kind](q.g, t, cap); world.add(q.g); live.set(t.id, q); } place(q.g, t); q.kind = t.kind; }
-    for (const [id, q] of live) if (!on.has(id)) { drop(q.g); live.delete(id); } R.shadowMap.needsUpdate = true;
+    for (const [id, q] of live) if (!on.has(id)) { drop(q.g); live.delete(id); } mood(list, month, night); prune(list); R.shadowMap.needsUpdate = true;
   }
-  function mount(el, flatView, frame) { box0 = el; isFlat = flatView; onframe = frame; if (cv.parentNode !== el) el.prepend(cv); fit(); paint(); }
+  // other: osobna kamera, np. dla ekranu startowego. Bez niej działa kamera mapy.
+  function mount(el, flatView, frame, other) { cam = other || eye; box0 = el; isFlat = flatView; onframe = frame; if (cv.parentNode !== el) el.prepend(cv); fit(); paint(); }
   function fit() { if (!box0) return; const w = box0.clientWidth, h = box0.clientHeight; if (!w || !h) return; R.setPixelRatio(Math.min(devicePixelRatio || 1, 2, 2600 / Math.max(w, h))); R.setSize(w, h); persp.aspect = w / h; persp.updateProjectionMatrix(); }
   // Odległość dobrana tak, żeby przy powiększeniu 1 cała działka mieściła się w ramce z każdej strony.
   function aim() {
-    const c = Math.cos(eye.tilt), s = Math.sin(eye.tilt), d = V(Math.sin(eye.yaw) * c, s, Math.cos(eye.yaw) * c), rx = V(Math.cos(eye.yaw), 0, -Math.sin(eye.yaw)), up = V(0, 0, 0).crossVectors(d, rx), ty = Math.tan(persp.fov * Math.PI / 360), tx = ty * persp.aspect; let far = 0;
+    const eye = cam, c = Math.cos(eye.tilt), s = Math.sin(eye.tilt), d = V(Math.sin(eye.yaw) * c, s, Math.cos(eye.yaw) * c), rx = V(Math.cos(eye.yaw), 0, -Math.sin(eye.yaw)), up = V(0, 0, 0).crossVectors(d, rx), ty = Math.tan(persp.fov * Math.PI / 360), tx = ty * persp.aspect; let far = 0;
     for (const x of [-1, 1]) for (const z of [-1, 1]) for (const y of [-.3, 2]) { const p = V(x * size.w / 2, y, z * size.h / 2), k = p.dot(d); far = Math.max(far, Math.abs(p.dot(rx)) / tx + k, Math.abs(p.dot(up)) / ty + k); }
-    eye.x = lim(eye.x, -size.w / 2, size.w / 2); eye.z = lim(eye.z, -size.h / 2, size.h / 2); const t = V(eye.x, 0, eye.z); persp.position.copy(t).addScaledVector(d, far * 1.03 / eye.zoom); persp.lookAt(t); persp.near = Math.max(.5, far / eye.zoom * .1); persp.far = far * 3 + 60; persp.updateProjectionMatrix(); persp.updateMatrixWorld();
+    eye.x = lim(eye.x, -size.w / 2, size.w / 2); eye.z = lim(eye.z, -size.h / 2, size.h / 2); const t = V(eye.x, 0, eye.z); persp.position.copy(t).addScaledVector(d, far * 1.03 / eye.zoom); persp.lookAt(t); persp.near = Math.max(.5, far / eye.zoom * .1); persp.far = far * 3 + 60; const H = box0?.clientHeight || 1, W = box0?.clientWidth || 1; if (eye.lift) persp.setViewOffset(W, H, 0, eye.lift * H, W, H); else persp.clearViewOffset(); persp.updateProjectionMatrix(); persp.updateMatrixWorld();
   }
   function paint() { cancelAnimationFrame(queued); queued = 0; if (!box0?.isConnected || lost) return; if (isFlat) { top.left = -size.w / 2; top.right = size.w / 2; top.top = size.h / 2; top.bottom = -size.h / 2; top.position.set(0, 100, 0); top.up.set(0, 0, -1); top.lookAt(0, 0, 0); top.updateProjectionMatrix(); } else aim(); R.render(scene, isFlat ? top : persp); onframe?.(); }
   function draw() { queued ||= requestAnimationFrame(paint); }
@@ -194,13 +220,25 @@ const Mapa3d = (() => {
   // Punkt mapy w cm pod palcem albo null, gdy palec trafił w dom lub poza działkę.
   function hit(cx, cy, solid = true) { const b = cv.getBoundingClientRect(); ray.setFromCamera(new T.Vector2((cx - b.x) / b.width * 2 - 1, 1 - (cy - b.y) / b.height * 2), persp); if (solid && ray.intersectObjects([...live.values()].filter(q => q.kind === 'dom').map(q => q.g), true).length) return null; const p = ray.ray.intersectPlane(PLANE, V(0, 0, 0)); return p && { x: (p.x + size.w / 2) * 100, y: (p.z + size.h / 2) * 100 }; }
   // Czy dom zasłania to miejsce.
-  function covered(x, y, up) { const p = V(x / 100 - size.w / 2, up + .3, y / 100 - size.h / 2), d = p.clone().sub(persp.position), far = d.length(); ray.set(persp.position, d.normalize()); const h = ray.intersectObjects([...live.values()].filter(q => q.kind === 'dom').map(q => q.g), true)[0]; return !!h && h.distance < far - .2; }
+  function covered(x, y, up, kinds = ['dom']) { const p = V(x / 100 - size.w / 2, up + .3, y / 100 - size.h / 2), d = p.clone().sub(persp.position), far = d.length(); ray.set(persp.position, d.normalize()); const h = ray.intersectObjects([...live.values()].filter(q => kinds.includes(q.kind)).map(q => q.g), true)[0]; return !!h && h.distance < far - .2; }
   function slide(dx, dy) { const k = persp.position.distanceTo(V(eye.x, 0, eye.z)) * Math.tan(persp.fov * Math.PI / 360) * 2 / (box0.clientHeight || 1), c = Math.cos(eye.yaw), s = Math.sin(eye.yaw), y = dy / Math.max(.35, Math.sin(eye.tilt)); eye.x -= (dx * c + y * s) * k; eye.z -= (-dx * s + y * c) * k; }
+  // Ustawienie kamery, przy którym punkty (cm mapy) wypełniają część ekranu w × h i jak najmniej zasłania je dom albo mur.
+  function frame(pts, tilt, lift, w, h) {
+    const keep = { ...eye }, was = cam, xs = pts.map(p => p[0] / 100 - size.w / 2), zs = pts.map(p => p[1] / 100 - size.h / 2), x = (Math.min(...xs) + Math.max(...xs)) / 2, z = (Math.min(...zs) + Math.max(...zs)) / 2; let best = null; cam = eye;
+    for (const d of [0, .35, -.35, .7, -.7, 1.1, -1.1, 1.6, -1.6, 2.2, -2.2, 3.1]) {
+      const q = { x, z, tilt, lift: 0, yaw: keep.yaw + d, zoom: 1 }; Object.assign(eye, q); aim(); let mx = .02, my = .02; const c = V(x, 0, z).project(persp);
+      pts.forEach((_, i) => { const p = V(xs[i], .3, zs[i]).project(persp); mx = Math.max(mx, Math.abs(p.x - c.x)); my = Math.max(my, Math.abs(p.y - c.y)); }); q.zoom = lim(Math.min(w / mx, h / my) * .92, 1, 5); Object.assign(eye, q); aim();
+      const hid = pts.filter(p => covered(p[0], p[1], .1, ['dom', 'mur', 'plot'])).length / pts.length, cost = hid * 3 - Math.log(q.zoom) * .5 + Math.abs(d) * .22; if (!best || cost < best.cost) best = { ...q, lift, cost };
+    }
+    Object.assign(eye, keep); cam = was; aim(); delete best.cost; return best;
+  }
+  // Obraz bieżącego widoku z przezroczystym tłem.
+  function photo() { paint(); return cv.toDataURL('image/webp', .85); }
   // Miniatura elementu do menu „Co dodać?”.
   const icons = {}; function icon(t) {
     return icons[t.kind] ||= (() => { const sc = new T.Scene(), g = new T.Group(), l = new T.DirectionalLight('#fff3df', 3), c = new T.PerspectiveCamera(24, 1, .1, 200); l.position.set(-3, 6, 4); sc.add(g, l, new T.HemisphereLight('#dcebf5', '#8b8a6a', 1.9)); MAKE[t.kind](g, t, 2500); const b = new T.Box3().setFromObject(g), o = b.getBoundingSphere(new T.Sphere()); c.position.copy(o.center).addScaledVector(V(-.55, .62, .8).normalize(), o.radius / Math.sin(12 * Math.PI / 180) * .92); c.lookAt(o.center); R.setPixelRatio(1); R.setSize(150, 150, false); R.render(sc, c); const u = cv.toDataURL(); sc.remove(g); g.traverse(q => { if (q.isInstancedMesh) q.dispose(); if (q.geometry && ![LEAF, BALL, CUBE, DISC].includes(q.geometry)) q.geometry.dispose(); }); fit(); paint(); return u; })();
   }
   const move = t => { const q = live.get(t.id); if (q) { place(q.g, t); R.shadowMap.needsUpdate = true; draw(); } };
   addEventListener('resize', () => { if (box0?.isConnected) { fit(); draw(); } });
-  return { icon, sync, mount, draw, move, project, hit, covered, slide, eye, stats: () => ({ calls: R.info.render.calls, tri: R.info.render.triangles, jobs: jobs.length + busy, tex: R.info.memory.textures, geo: R.info.memory.geometries }) };
+  return { icon, sync, mount, draw, move, project, hit, covered, slide, frame, photo, eye, stats: () => ({ calls: R.info.render.calls, tri: R.info.render.triangles, jobs: jobs.length + busy, tex: R.info.memory.textures, geo: R.info.memory.geometries }) };
 })();

@@ -13,15 +13,7 @@ const Rabata3d = (() => {
   // Pora roku. month to wybór na suwaku (0: wszystko kwitnie), shown to miesiąc już narysowany.
   let month = 0, shown = 0, seasoning = 0; const EVER = ['bukszpan', 'rozanecznik', 'wrzos', 'lawenda', 'bergenia', 'barwinek', 'ciemiernik', 'kostrzewa', 'turzyca', 'zurawka', 'floks-plozacy'];
   const blooms = p => p.id ? p.bloom || [] : species(p.species)?.bloom || [];
-  // Zwraca [wygląd, wzrost]. Wygląd: 0 kwitnie, 1 liście, 2 jesień, 3 bez liści, -1 nie widać nad ziemią.
-  function season(p, m) {
-    if (!m) return [0, 1]; const id = p.species, g = species(id)?.group || p.group, bl = blooms(p); if (bl.includes(m) || g === 'iglak') return [0, 1]; if (EVER.includes(id)) return [1, 1];
-    if (EARLY.includes(id)) { const own = species(id).bloom, a = Math.min(...own), b = Math.max(...own); return m === a - 1 ? [1, .6] : m >= a && m <= b + 1 ? [1, 1] : [-1, 1]; }
-    if (g === 'cebulowe') return m < 5 || m > 10 ? [-1, 1] : [m === 10 ? 2 : 1, m === 5 ? .45 : m === 6 ? .75 : 1];
-    if (g === 'trawa') return m < 3 || m > Math.max(9, ...bl) || bl.length && m > Math.max(...bl) ? [2, 1] : m === 3 ? [-1, 1] : [1, m === 4 ? .4 : m === 5 ? .7 : 1];
-    if (['krzew', 'roza', 'pnacze', 'drzewo'].includes(g)) return m > 3 && m < 10 ? [1, 1] : m === 10 ? [2, 1] : [3, 1];
-    return m > 3 && m < 10 ? [1, m === 4 ? .5 : m === 5 ? .8 : 1] : m === 10 ? [2, 1] : m === 11 ? [2, .8] : [-1, 1];
-  }
+  const season = R3.season;
   function tell() {
     const l = [...new Map(spots.filter(who).map(s => [keyOf(s), who(s)])).values()], now = l.filter(p => blooms(p).includes(shown)).map(p => p.name), name = M[shown][0].toUpperCase() + M[shown].slice(1);
     if (l.length) say(now.length ? `${name}: ${now.length === 1 ? 'kwitnie' : 'kwitną'} ${now.slice(0, 3).join(', ')}${now.length > 3 ? ` i jeszcze ${now.length - 3}` : ''}.` : `${name}: na tej rabacie nic nie kwitnie.`);
