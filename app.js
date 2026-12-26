@@ -519,8 +519,8 @@ function clean(i) {
 async function importAll(file) {
   let j; try { j = JSON.parse(await file.text()); } catch { /* komunikat niżej */ }
   if (j?.app !== 'moj-ogrod' || !Array.isArray(j.items) || !Array.isArray(j.photos)) return toast('To nie jest kopia tej aplikacji');
-  // Mapa przykładowa albo usunięta nie blokuje mapy z kopii, nawet gdy jest nowsza.
-  const free = i => { const h = items.get(i.id); return i.type === 'map' && !i.deleted && h && (h.demo || h.deleted); }, fresh = j.items.map(clean).filter(i => i && (free(i) || !(items.get(i.id)?.updated >= i.updated)));
+  // Mapa przykładowa, usunięta albo pusta (najwyżej domyślny dom) nie blokuje mapy z kopii, nawet gdy jest nowsza.
+  const bare = m => !m.beds?.length && (m.things || []).length < 2 && (m.things || []).every(t => t.kind === 'dom' && !t.plan), free = i => { const h = items.get(i.id); return i.type === 'map' && !i.deleted && h && (h.demo || h.deleted || bare(h) && !bare(i)); }, fresh = j.items.map(clean).filter(i => i && (free(i) || !(items.get(i.id)?.updated >= i.updated)));
   const want = new Set(fresh.flatMap(photoIds)), photos = [];
   for (const p of j.photos) if (want.has(p?.id) && /^data:image\/(jpeg|png|webp);base64,/.test(p.data)) photos.push({ id: p.id, blob: await (await fetch(p.data)).blob() });
   const replaced = fresh.flatMap(i => photoIds(items.get(i.id) || {}));
