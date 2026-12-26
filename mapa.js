@@ -1,0 +1,214 @@
+'use strict';
+// Mapa całego ogrodu (Plan, zakładka „Mapa”). Wczytywana przed app.js.
+// Jeden wpis w bazie: id „mapa”, wymiary w cm, beds: położenie rabat, things: dom, ścieżki, drzewa i rośliny spoza rabat. x i y to środek.
+const Mapa = (() => {
+  const KINDS = { sciezka: ['Ścieżka', 0, 100, 0], taras: ['Taras', 1, 400, 300], oczko: ['Oczko wodne', 2, 250, 180], lawka: ['Ławka', 4, 150, 50], zywoplot: ['Żywopłot', 5, 500, 80], roslina: ['Roślina', 6, 0, 0], dom: ['Dom', 7, 1000, 800], altana: ['Altana', 7, 300, 300], pergola: ['Pergola', 7, 400, 350], mur: ['Mur', 4, 600, 30], plot: ['Płot', 4, 600, 12], drzewo: ['Drzewo', 8, 400, 400] };
+  // Odmiany wyglądu. Pierwsza jest domyślna.
+  const LOOKS = { dom: [['grafit', 'Dach grafitowy'], ['ceglasty', 'Dach ceglasty'], ['braz', 'Dach brązowy']], taras: [['deska', 'Deski'], ['kostka', 'Kostka'], ['plyty', 'Płyty kamienne'], ['zwir', 'Żwir']], altana: [['altana', 'Altana'], ['schowek', 'Schowek na narzędzia'], ['drewutnia', 'Drewutnia']], pergola: [['belki', 'Pergola z belek'], ['luk', 'Łuk z kratką']], sciezka: [['zwir', 'Żwir'], ['piasek', 'Piasek'], ['kostka', 'Kostka'], ['plyty', 'Płyty kamienne']], drzewo: [['lisciaste', 'Liściaste'], ['klon', 'Klon czerwony'], ['sosna', 'Sosna'], ['kolumna', 'Kolumnowe'], ['formowane', 'Formowane'], ['krzew', 'Krzew'], ['kula', 'Kula na pniu'], ['purpurowy', 'Krzew purpurowy']], mur: [['tynk', 'Biały tynk'], ['gabion', 'Gabion'], ['pnacze', 'Gabion z pnączem'], ['ceglany', 'Czerwona cegła'], ['kamien', 'Kamień']], plot: [['sztachety', 'Drewniany'], ['metal', 'Metalowy'], ['lamele', 'Pełny z brązowych lameli']] };
+  let d3 = ''; // '' nie wczytano, 'load' trwa, 'ok' działa, 'no' brak WebGL i zostaje prosty rysunek
+  const ZOOM = [1, 1.6, 2.4, 3.6]; let edit = false, sel = '', zoom = 0, past = [], pen = null, hold = null, seat = [0, 0];
+  const map = () => { const m = items.get('mapa'); return m && !m.deleted ? m : null; }, lim = (v, a, b) => Math.max(a, Math.min(b, v)), n1 = v => (+v).toFixed(1);
+  const bedOf = p => { const b = items.get(p.id); return b && !b.deleted && b.type === 'bed' ? b : null; }, plantOf = t => { const p = items.get(t.plant); return p && !p.deleted && p.type === 'plant' ? p : null; };
+  const live = m => m.things.filter(t => t.kind !== 'roslina' || plantOf(t)), placed = m => m.beds.filter(bedOf), unplaced = m => beds().filter(b => !m.beds.some(p => p.id === b.id));
+  const find = (m, id) => m.beds.find(p => p.id === id && bedOf(p)) || live(m).find(t => t.id === id);
+  const nameOf = t => t.kind ? t.kind === 'roslina' ? plantOf(t).name : KINDS[t.kind][0] : bedOf(t).name;
+  // Szerokość i wysokość po obrocie.
+  const boxed = t => { const b = t.kind ? null : bedOf(t); let w = b ? b.w + 20 : t.w, h = b ? b.h + 20 : t.h; if (t.kind === 'drzewo') h = w; if (t.kind === 'roslina') w = h = Math.max(60, gapOf(plantOf(t))); if (t.kind === 'sciezka') { const o = boxOf(t.pts); w = o.w + t.w; h = o.h + t.w; } const a = (t.r || 0) * Math.PI / 180, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a)); return { w: w * c + h * s, h: w * s + h * c, w0: w, h0: h }; };
+
+  /* ---------- Rysunek ---------- */
+  const track = pts => pts.length < 3 ? 'M' + pts.map(p => p.map(n1).join(' ')).join('L') : `M${pts[0].map(n1).join(' ')}` + pts.slice(1, -1).map((p, i) => { const q = pts[i + 2], e = i === pts.length - 3 ? q : [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; return `Q${p.map(n1).join(' ')} ${e.map(n1).join(' ')}`; }).join('');
+  function look2(t) {
+    const w = t.w, h = t.h, x = -w / 2, y = -h / 2, r = `x="${x}" y="${y}" width="${w}" height="${h}"`;
+    if (t.kind === 'dom') { const k = Math.min(w, h) / 2, a = w >= h ? [[x + k, 0], [-x - k, 0]] : [[0, y + k], [0, -y - k]], P = (...p) => p.map(q => q.map(n1).join(' ')).join('L'), [L, R] = a, A = [x, y], B = [-x, y], C = [-x, -y], D = [x, -y]; return `<rect ${r} fill="#2a201a" opacity=".25" transform="translate(14 20)"/>` + (w >= h ? [[P(A, B, R, L), '#c26a4d'], [P(B, C, R), '#a95339'], [P(C, D, L, R), '#94452e'], [P(D, A, L), '#b65f44']] : [[P(A, B, L), '#c26a4d'], [P(B, C, R, L), '#a95339'], [P(C, D, R), '#94452e'], [P(D, A, L, R), '#b65f44']]).map(([d, c]) => `<path d="M${d}Z" fill="${c}" stroke="#7d3a27" stroke-width="4" stroke-linejoin="round"/>`).join('') + `<rect x="${n1(-w * .28)}" y="${n1(-h * .2)}" width="70" height="60" fill="#e6d3bd" stroke="#7d3a27" stroke-width="4"/>`; }
+    if (t.kind === 'altana') return `<rect ${r} fill="#2a201a" opacity=".22" transform="translate(10 14)"/>` + [[x, y, -x, y, '#8d9a86'], [-x, y, -x, -y, '#74826e'], [-x, -y, x, -y, '#65735f'], [x, -y, x, y, '#818e7a']].map(([a, b, c, d, f]) => `<path d="M${a} ${b}L${c} ${d}L0 0Z" fill="${f}" stroke="#4f5b4a" stroke-width="3"/>`).join('');
+    if (t.kind === 'taras') { let l = ''; for (let a = x + 60; a < -x; a += 60) l += `M${a} ${y}V${-y}`; for (let a = y + 60; a < -y; a += 60) l += `M${x} ${a}H${-x}`; return `<rect ${r} fill="#dcc7a6" stroke="#b79d78" stroke-width="6"/><path d="${l}" stroke="#c4ab86" stroke-width="3"/>`; }
+    if (t.kind === 'oczko') return `<ellipse rx="${w / 2}" ry="${h / 2}" fill="#9a9486"/><ellipse rx="${w / 2 - 14}" ry="${h / 2 - 14}" fill="#6fa3b5"/><ellipse cx="${-w * .1}" cy="${-h * .12}" rx="${w * .22}" ry="${h * .14}" fill="#a5cad5" opacity=".7"/><circle cx="${w * .18}" cy="${h * .12}" r="13" fill="#6f9455"/><circle cx="${w * .06}" cy="${h * .22}" r="10" fill="#7fa362"/>`;
+    if (t.kind === 'lawka') return `<rect ${r} rx="4" fill="#2a201a" opacity=".25" transform="translate(5 7)"/><rect ${r} rx="4" fill="#b07a48"/><path d="M${x} ${y / 3}H${-x}M${x} ${-y / 3}H${-x}" stroke="#7c5230" stroke-width="4"/>`;
+    if (t.kind === 'zywoplot') { const k = Math.min(w, h) / 2, wide = w >= h, n = Math.max(1, Math.round(Math.max(w, h) / (k * 1.5))); return `<rect ${r} rx="${k * .6}" fill="#2a201a" opacity=".22" transform="translate(7 10)"/><rect ${r} rx="${k * .6}" fill="#4d6b3f"/>` + Array.from({ length: n }, (_, i) => { const q = (i + .5) / n; return `<circle cx="${n1(wide ? x + w * q : -k * .12)}" cy="${n1(wide ? -k * .12 : y + h * q)}" r="${n1(k * .72)}" fill="${i % 2 ? '#64854f' : '#5a7a48'}"/>`; }).join(''); }
+    if (t.kind === 'drzewo') { const k = w / 2; return `<circle r="${k}" fill="#2a201a" opacity=".2" transform="translate(${n1(k * .14)} ${n1(k * .2)})"/>` + [[0, 0, .82, '#4c6e40'], [-.38, -.3, .5, '#5b8049'], [.36, -.32, .48, '#618850'], [.42, .28, .46, '#54784a'], [-.34, .36, .48, '#507345'], [-.1, -.12, .5, '#6d9559'], [-.2, -.3, .22, '#83aa6c']].map(([a, b, c, f]) => `<circle cx="${n1(a * k)}" cy="${n1(b * k)}" r="${n1(c * k)}" fill="${f}"/>`).join(''); }
+    if (t.kind === 'sciezka') { const d = track(t.pts); return `<g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="${d}" stroke="#c7b48f" stroke-width="${w}"/><path d="${d}" stroke="#e4d6b6" stroke-width="${w * .84}"/></g>`; }
+    if (t.kind === 'pergola') { let l = ''; for (let a = x + 20; a < -x; a += 50) l += `M${a} ${y}V${-y}`; return `<path d="${l}M${x} ${y + 15}H${-x}M${x} ${-y - 15}H${-x}" stroke="#b0793f" stroke-width="10"/>`; }
+    if (t.kind === 'mur' || t.kind === 'plot') return `<rect ${r} fill="${t.kind === 'plot' ? '#8f6034' : '#d9d4ca'}" stroke="#5d5a55" stroke-width="4"/>`;
+    return flower(plantOf(t), 0, 0, 1, 1);
+  }
+  const flower = (p, x, y, k, v) => { const m = fromTop(p, v), r = gapOf(p) * k * .45; return m ? `<image href="${m.url}" x="${n1(x - m.w * k / 2)}" y="${n1(y - m.h * k / 2)}" width="${n1(m.w * k)}" height="${n1(m.h * k)}"/>` : `<circle cx="${n1(x)}" cy="${n1(y)}" r="${n1(r)}" fill="${esc(p.color)}"/>`; };
+  function bedLook(b) {
+    const d = pathOf(outline(b)), real = d3 === 'ok', ss = spotsOf(b).sort((a, c) => sizeOf(c) - sizeOf(a)), rich = ss.length <= 90;
+    return `<g transform="translate(${-b.w / 2} ${-b.h / 2})">${real ? '' : `<path d="${d}" fill="#2a201a" stroke="#2a201a" stroke-width="20" opacity=".22" transform="translate(6 9)"/><path d="${d}" fill="#553c2d" stroke="#b9814f" stroke-width="20" stroke-linejoin="round" paint-order="stroke"/>`}${ss.map(s => { const p = who(s), k = growOf(s), n = rich ? Math.min(s.n, 7) : 1, r = sizeOf(s) / 2 - gapAt(s) / 2; return Array.from({ length: n }, (_, i) => { const a = i * 2.39996, q = n < 2 ? 0 : r * Math.sqrt((i + .5) / n); return rich ? flower(p, s.x + Math.cos(a) * q, s.y + Math.sin(a) * q, k, i % 2) : `<circle cx="${s.x}" cy="${s.y}" r="${n1(sizeOf(s) * .42)}" fill="${esc(p.color)}"/>`; }).join(''); }).join('')}</g>`;
+  }
+  // Szerokość rysunku w pikselach: przy powiększeniu 1 cały ogród mieści się na ekranie.
+  const wide = m => Math.round(Math.min(innerWidth - 38, 1036, innerHeight * .64 * m.w / m.h) * ZOOM[zoom]);
+  function draw(m, spots = places(m)) {
+    const u = m.w / wide(m), all = [...m.beds.filter(bedOf).map(p => [3, p]), ...live(m).map(t => [KINDS[t.kind][1], t])].sort((a, b) => a[0] - b[0]);
+    const one = ([, t]) => {
+      const o = boxed(t), hw = Math.max(o.w0, 44 * u), hh = Math.max(o.h0, 44 * u), c = t.pts ? boxOf(t.pts) : null, cx = c ? c.x + c.w / 2 : 0, cy = c ? c.y + c.h / 2 : 0, zone = t.pts ? `<path class="hit" d="${track(t.pts)}" fill="none" stroke="#0000" stroke-width="${Math.max(t.w, 40 * u)}"/>` : !t.kind && bedOf(t).shape === 'free' ? `<path class="hit" transform="translate(${-bedOf(t).w / 2} ${-bedOf(t).h / 2})" d="${pathOf(outline(bedOf(t)))}" fill="#0000" stroke="#0000" stroke-width="${n1(16 * u)}"/>` : `<rect class="hit" x="${n1(-hw / 2)}" y="${n1(-hh / 2)}" width="${n1(hw)}" height="${n1(hh)}" fill="#0000"/>`;
+      const inside = (t.kind ? d3 === 'ok' && t.kind !== 'roslina' ? '' : look2(t) : bedLook(bedOf(t))) + zone + (edit && sel === t.id ? `<rect class="ram" x="${n1(cx - o.w0 / 2 - 8 * u)}" y="${n1(cy - o.h0 / 2 - 8 * u)}" width="${n1(o.w0 + 16 * u)}" height="${n1(o.h0 + 16 * u)}" rx="${n1(8 * u)}"/>` : ''), at = `transform="translate(${n1(t.x)} ${n1(t.y)}) rotate(${t.r || 0})"`, nm = esc(nameOf(t));
+      if (edit) return `<g class="mt" data-mt="${esc(t.id)}" tabindex="0" role="button" aria-pressed="${sel === t.id}" aria-label="${nm}. Przesuwają strzałki." ${at}>${inside}</g>`;
+      const to = !t.kind ? '#/rabata/' + t.id : t.kind === 'roslina' ? '#/roslina/' + t.plant : ''; return to ? `<a href="${esc(to)}" aria-label="${nm}"><g ${at}>${inside}</g></a>` : `<g ${at}>${t.kind ? look2(t) : ''}</g>`;
+    };
+    const tags = placed(m).map(p => { const s = nameOf(p), tw = s.length * 6.6 * u, o = boxed(p); return `<text transform="translate(${n1(tw + 12 * u > m.w ? m.w / 2 : lim(p.x, tw / 2 + 6 * u, m.w - tw / 2 - 6 * u))} ${n1(Math.min(m.h - 6 * u, p.y + o.h / 2 + 15 * u))}) scale(${u})" text-anchor="middle">${esc(s)}</text>`; }).join('');
+    const pins = edit ? '' : spots.map((s, i) => { const o = boxed(s.t); return `<g class="pin ${s.left ? '' : 'ok'}" transform="translate(${n1(lim(s.t.x + o.w / 2, 14 * u, m.w - 14 * u))} ${n1(lim(s.t.y - o.h / 2, 14 * u, m.h - 14 * u))}) scale(${u})"><circle r="12"/><text text-anchor="middle" dy="4.500">${s.left ? i + 1 : '✓'}</text></g>`; }).join('');
+    const five = [100, 200, 500, 1000, 2000, 5000].find(v => v / u > 42) || 10000;
+    return `<svg class="ogrod ${edit ? 'uklad' : ''} ${pen ? 'pisze' : ''}" id="mapa" viewBox="0 0 ${m.w} ${m.h}" style="width:${wide(m)}px;aspect-ratio:${m.w}/${m.h}" role="group" aria-label="Mapa ogrodu"><defs><pattern id="trawa" width="120" height="120" patternUnits="userSpaceOnUse"><path d="M20 30l6-14 5 14M80 22l5-12 6 12M50 84l6-14 5 14M104 92l5-12 5 12M12 104l5-12 5 12" fill="none" stroke="#a5bb88" stroke-width="3"/></pattern></defs>${d3 === 'ok' ? '' : `<rect width="${m.w}" height="${m.h}" fill="#b7cb9d"/><rect width="${m.w}" height="${m.h}" fill="url(#trawa)"/>`}${all.map(one).join('')}<g class="opis">${tags}${pins}<g transform="translate(${10 * u} ${m.h - 10 * u}) scale(${u})"><rect x="-6" y="-20" width="${n1(five / u + 12)}" height="26" rx="7" fill="#eef4e2" opacity=".85"/><path class="skala" d="M0 -5V0H${n1(five / u)}V-5"/><text x="${n1(five / u / 2)}" y="-6" text-anchor="middle">${five / 100} m</text></g></g><path id="slad"/></svg>`;
+  }
+
+  /* ---------- Scena 3D ---------- */
+  // Punkty ścieżki po wygładzeniu: te same łuki co w track().
+  const along = pts => { if (pts.length < 3) return pts; const o = [pts[0]]; let a = pts[0]; pts.slice(1, -1).forEach((p, i) => { const q = pts[i + 2], e = i === pts.length - 3 ? q : [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; for (let k = 1; k <= 8; k++) { const f = k / 8; o.push([0, 1].map(j => (1 - f) ** 2 * a[j] + 2 * f * (1 - f) * p[j] + f * f * e[j])); } a = e; }); return o; };
+  const slim = p => ({ species: p.species, group: p.group, color: p.color });
+  function models(m) {
+    let left = 700; const flat = edit, one = t => {
+      if (t.kind === 'roslina') { const p = plantOf(t); return { id: t.id, kind: 'roslina', x: t.x, y: t.y, r: 0, spots: flat ? [] : [{ p: slim(p), v: 1, x: 0, z: 0, k: 1, r: gapOf(p) / 220 }] }; }
+      if (t.kind) return { id: t.id, kind: t.kind, x: t.x, y: t.y, r: t.r, w: t.w, h: t.h, m: t.m, ...(t.plan ? { plan: t.plan } : {}), ...(t.pts ? { line: along(t.pts) } : {}) };
+      const b = bedOf(t), spots = []; if (!flat) for (const s of spotsOf(b)) { const p = who(s), k = growOf(s), n = Math.min(s.n, 9, Math.max(1, left)), r = Math.max(0, sizeOf(s) / 2 - gapAt(s) / 2); left -= n; if (left < -200) break; for (let i = 0; i < n; i++) { const a = i * 2.39996, q = n < 2 ? 0 : r * Math.sqrt((i + .5) / n); spots.push({ p: slim(p), v: i % 2, x: (s.x + Math.cos(a) * q - b.w / 2) / 100, z: (s.y + Math.sin(a) * q - b.h / 2) / 100, k, r: gapAt(s) / 220 }); } }
+      return { id: t.id, kind: 'rabata', edge: b.edge || '', x: t.x, y: t.y, r: t.r, line: outline(b).map(p => [p[0] - b.w / 2, p[1] - b.h / 2]), spots };
+    };
+    return [...placed(m), ...live(m)].map(one);
+  }
+  async function begin() {
+    d3 = 'load'; const add = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); no(new Error('Nie wczytano ' + src)); }; document.head.append(s); });
+    try { if (!document.createElement('canvas').getContext('webgl2')) throw new Error('Brak WebGL2'); if (typeof THREE !== 'object') await add('three.min.js'); if (typeof Mapa3d !== 'object') await add('mapa3d.js'); d3 = 'ok'; } catch (e) { console.warn(e); d3 = 'no'; }
+    if (document.querySelector('.mapload')) render();
+  }
+  // Podpisy rabat i roślin nad sceną. Są zwykłymi odnośnikami, więc działają też z klawiatury.
+  const mid = t => { const b = !t.kind && bedOf(t); if (!b || b.shape !== 'free') return t; const o = outline(b); let q = { d: near(o, b.w / 2, b.h / 2).d, x: b.w / 2, y: b.h / 2 }; if (q.d > 0) return t; for (let i = 1; i < 24; i++) for (let j = 1; j < 24; j++) { const x = b.w * i / 24, y = b.h * j / 24, d = near(o, x, y).d; if (d > q.d) q = { d, x, y }; } const a = (t.r || 0) * Math.PI / 180, x = q.x - b.w / 2, y = q.y - b.h / 2; return { x: Math.round(t.x + x * Math.cos(a) - y * Math.sin(a)), y: Math.round(t.y + x * Math.sin(a) + y * Math.cos(a)) }; };
+  function marks(m, spots) {
+    const num = new Map(spots.map((s, i) => [s.t.id, s.left ? [i + 1, ''] : ['✓', 'ok']])), tag = t => { const n = num.get(t.id), b = n ? `<b class="${n[1]}">${n[0]}</b>` : '', nm = esc(nameOf(t)); return `<a class="mlab ${t.kind ? 'solo' : ''}" data-x="${mid(t).x}" data-y="${mid(t).y}" data-up="${t.kind ? .1 : .15}" href="#/${t.kind ? 'roslina/' + esc(t.plant) : 'rabata/' + esc(t.id)}" ${t.kind ? `aria-label="${nm}"` : ''}>${b}${t.kind ? b ? '' : '<i></i>' : `<span>${nm}</span>`}</a>`; };
+    return [...live(m).filter(t => t.kind === 'roslina'), ...placed(m)].map(tag).join('');
+  }
+  const settle = () => { const w = document.querySelector('.mapa3'); if (!w) return; const W = w.clientWidth, H = w.clientHeight; for (const a of w.querySelectorAll('.mlab')) { const [x, y] = Mapa3d.project(+a.dataset.x, +a.dataset.y, +a.dataset.up), h = a.offsetWidth / 2 + 4; a.hidden = x < -20 || y < -10 || x > W + 20 || y > H + 10 || Mapa3d.covered(+a.dataset.x, +a.dataset.y, +a.dataset.up); a.style.transform = `translate(${(a.classList.contains('solo') ? x : lim(x, h, Math.max(h, W - h))).toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, ${a.classList.contains('solo') ? '-50%' : '30%'})`; } };
+  function stage() {
+    const m = map(), v = document.querySelector('.mapa3'), e = document.querySelector('.warstwy3'); if (!m || !v && !e) return; Mapa3d.sync(m.w, m.h, models(m)); Mapa3d.mount(v || e, !v, v ? settle : null);
+  }
+  const eye = f => { f(Mapa3d.eye); Mapa3d.eye.tilt = lim(Mapa3d.eye.tilt, .3, 1.5); Mapa3d.eye.zoom = lim(Mapa3d.eye.zoom, 1, 6); if (Mapa3d.eye.zoom === 1) Mapa3d.eye.x = Mapa3d.eye.z = 0; Mapa3d.draw(); };
+  // Jeden palec obraca, dwa przybliżają i przesuwają. Myszą: lewy przycisk obraca, prawy przesuwa.
+  const tips = new Map(); let tap = null;
+  document.addEventListener('pointerdown', e => { const s = e.target.closest?.('.mapa3'); if (!s || e.target.closest('.mlab') && e.pointerType === 'mouse') return; if (!s.contains(e.target)) return; tips.set(e.pointerId, [e.clientX, e.clientY]); tap = tips.size === 1 && !e.button && !e.target.closest('.mlab') ? [e.clientX, e.clientY] : null; if (!e.target.closest('.mlab')) s.setPointerCapture(e.pointerId); });
+  document.addEventListener('pointermove', e => {
+    const p = tips.get(e.pointerId); if (!p) return; const was = [...tips.values()].map(q => [...q]), dx = e.clientX - p[0], dy = e.clientY - p[1]; if (tap && Math.hypot(e.clientX - tap[0], e.clientY - tap[1]) > 8) tap = null; if (tap) return; tips.set(e.pointerId, [e.clientX, e.clientY]); const now = [...tips.values()];
+    if (now.length === 1) return eye(v => { if (e.buttons & 2 || e.shiftKey) return Mapa3d.slide(dx, dy); v.yaw -= dx * .007; if (e.pointerType === 'mouse') v.tilt += dy * .006; });
+    if (now.length === 2) { const d = q => Math.hypot(q[0][0] - q[1][0], q[0][1] - q[1][1]) || 1; eye(v => { v.zoom *= d(now) / d(was); Mapa3d.slide(dx / 2, dy / 2); }); }
+  });
+  for (const k of ['pointerup', 'pointercancel']) document.addEventListener(k, e => { if (!tips.delete(e.pointerId)) return; const t = tap; tap = null; if (!t || k !== 'pointerup') return; const m = map(), p = m && Mapa3d.hit(e.clientX, e.clientY); if (!p) return; const near = Mapa3d.eye.zoom > 2 ? 30 : 60, b = placed(m).find(q => { const o = boxed(q), a = -(q.r || 0) * Math.PI / 180, x = p.x - q.x, y = p.y - q.y; return Math.abs(x * Math.cos(a) - y * Math.sin(a)) < o.w0 / 2 + near / 2 && Math.abs(x * Math.sin(a) + y * Math.cos(a)) < o.h0 / 2 + near / 2; }), r = live(m).filter(q => q.kind === 'roslina').map(q => [Math.hypot(q.x - p.x, q.y - p.y), q]).sort((a, c) => a[0] - c[0])[0]; if (r && r[0] < Math.max(near, boxed(r[1]).w / 2) && !b) location.hash = '#/roslina/' + r[1].plant; else if (b) location.hash = '#/rabata/' + b.id; });
+  document.addEventListener('contextmenu', e => { if (e.target.closest?.('.mapa3')) e.preventDefault(); });
+
+  /* ---------- Prace na mapie ---------- */
+  function places(m) {
+    const now = new Date().getMonth() + 1, tasks = tasksFor(now, yearOf(now)), dry = thirsty(), all = plants();
+    return [...placed(m).map(t => { const b = bedOf(t); return { t, ps: all.filter(p => p.place === b.name || b.spots.some(s => s.plant === p.id)) }; }), ...live(m).filter(t => t.kind === 'roslina').map(t => ({ t, ps: [plantOf(t)] }))]
+      .map(s => { const ids = new Set(s.ps.map(p => p.id)), kinds = new Set(s.ps.filter(p => !p.quiet).map(p => p.species)), ts = tasks.filter(t => t.own ? t.p && ids.has(t.p.id) : kinds.has(t.p.species)), water = dry.filter(p => ids.has(p.id)); return { ...s, ts, water, left: ts.filter(t => !isDone(t.key)).length + water.filter(p => p.watered !== today()).length }; })
+      .filter(s => s.ts.length + s.water.length).sort((a, b) => a.t.y - b.t.y);
+  }
+  const wetRow = p => `<li><label><input type="checkbox" data-water="${esc(p.id)}" ${p.watered === today() ? 'checked' : ''}>${ava(p)}<span class="${p.watered === today() ? 'done' : ''}"><strong>${esc(p.name)}</strong>Podlej</span></label></li>`;
+
+  /* ---------- Ekran ---------- */
+  function view() {
+    if (map() && !d3) begin();
+    const m = map(); if (!m) return empty('Narysuj mapę ogrodu', 'Ustaw dom, ścieżki, drzewa i swoje rabaty. Numerki pokażą, gdzie jest coś do zrobienia.', '<button class="main" data-act="mapform">Zacznij mapę</button>');
+    const real = d3 === 'ok', spots = edit ? [] : places(m), t = edit && sel ? find(m, sel) : null, out = unplaced(m);
+    const bar = `<div class="mbar">${edit ? `<button class="main small" data-act="mapedit">Gotowe</button><button class="small" data-act="mapadd">Dodaj</button><button class="small zo" data-act="mapundo" aria-label="Cofnij" ${past.length ? '' : 'disabled'}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 4 10l5 5M4 10h10a6 6 0 0 1 0 12h-3"/></svg></button>` : `<button class="small" data-act="mapedit">Układaj</button>${real ? '<button class="small" data-act="maptop">' + (Mapa3d.eye.tilt > 1.2 ? 'Z ukosa' : 'Z góry') + '</button>' : ''}`}<span></span><button class="small zo" data-act="mapzoom" data-k="-1" aria-label="Pomniejsz" ${zoom || real && !edit ? '' : 'disabled'}>−</button><button class="small zo" data-act="mapzoom" data-k="1" aria-label="Powiększ" ${zoom < ZOOM.length - 1 || real && !edit ? '' : 'disabled'}>+</button></div>`;
+    const note = pen ? 'Narysuj ścieżkę palcem, jednym ruchem.' : t ? '' : edit ? 'Przeciągnij element, żeby go przesunąć. Dotknij go, żeby zmienić wielkość albo obrócić.' : '';
+    return `${bar}${d3 === 'load' ? '<div class="mapload" role="status">Wczytuję model ogrodu…</div>' : real && !edit ? `<div class="mapa3" id="mapa3">${marks(m, spots)}</div><p class="soft">Przeciągnij, żeby obrócić ogród. Dwoma palcami przybliżysz i przesuniesz widok.</p>` : `<div class="mapwrap">${real ? '<div class="warstwy3">' : ''}${draw(m, spots)}${real ? '</div>' : ''}</div>`}${note ? `<p class="say" role="status">${note}</p>` : ''}${pen ? '<div><button data-act="mappen">Anuluj rysowanie</button></div>' : ''}
+    ${t ? panel(t) : ''}${out.length ? `<div class="chips">${out.map(b => `<button class="small" data-act="mapbed" data-id="${esc(b.id)}">Wstaw na mapę: ${esc(b.name)}</button>`).join('')}</div>` : ''}
+    ${edit ? (t || pen ? '' : `<div class="row"><button class="small" data-act="mapform">Zmień wielkość ogrodu</button><button class="small danger" data-act="del" data-id="mapa" data-what="mapę ogrodu">Usuń mapę</button></div><p class="soft">Usunięcie mapy nie usuwa rabat ani roślin.</p>`)
+      : spots.length ? `<section class="todo mapa"><header><h2>Do zrobienia na mapie</h2></header>${spots.map((s, i) => `<h3><b class="${s.left ? '' : 'ok'}">${s.left ? i + 1 : '✓'}</b>${esc(nameOf(s.t))}</h3><ul class="tasks">${s.water.map(wetRow).join('')}${s.ts.map(taskRow).join('')}</ul>`).join('')}</section>`
+      : `<p class="say">${placed(m).length || live(m).some(t => t.kind === 'roslina') ? 'W tym miesiącu przy roślinach z mapy nie ma prac.' : 'Dotknij „Układaj”, żeby wstawić rabaty i rośliny.'}</p>`}`;
+  }
+  function panel(t) {
+    const num = (k, l, v, a, b) => `<label class="f">${l}<input type="number" inputmode="decimal" data-ms="${k}" min="${a}" max="${b}" step="0.1" value="${v / 100}"></label>`, own = t.kind && t.kind !== 'roslina', looks = LOOKS[t.kind];
+    return `<section class="card" id="mpanel"><h2>${esc(nameOf(t))}</h2>${!own ? '' : t.kind === 'drzewo' ? `<div class="two">${num('w', 'Szerokość korony, m', t.w, .5, 20)}</div>` : t.kind === 'sciezka' ? `<div class="two">${num('w', 'Szerokość, m', t.w, .3, 6)}</div>` : `<div class="two">${num('w', 'Długość, m', t.w, .3, 50)}${num('h', 'Szerokość, m', t.h, .3, 50)}</div>`}
+    ${looks ? `<label class="f">${t.kind === 'drzewo' ? 'Rodzaj' : t.kind === 'dom' ? 'Dach' : 'Materiał'}<select data-mk>${looks.map(([k, n]) => `<option value="${k}" ${(t.m || looks[0][0]) === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>` : ''}
+    <div class="row">${['drzewo', 'roslina'].includes(t.kind) ? '' : '<button class="small" data-act="mapturn" data-k="-15">Obróć w lewo</button><button class="small" data-act="mapturn" data-k="15">Obróć w prawo</button>'}${own ? '<button class="small" data-act="mapcopy">Powiel</button>' : ''}<button class="small danger" data-act="mapdrop">Zdejmij z mapy</button></div></section>`;
+  }
+  // Zapamiętuje przewinięcie powiększonej mapy między kolejnymi rysowaniami.
+  document.addEventListener('scroll', e => { if (e.target.classList?.contains('mapwrap')) seat = [e.target.scrollLeft, e.target.scrollTop]; }, { capture: true, passive: true });
+  function after() { if (d3 === 'ok') stage(); const w = document.querySelector('.mapwrap'); if (w) { [w.scrollLeft, w.scrollTop] = seat; w.addEventListener('touchstart', e => { if (edit && (pen || e.target.closest('[data-mt]'))) e.preventDefault(); }, { passive: false }); } else if (!location.hash.startsWith('#/plan')) { edit = false; sel = ''; pen = null; past = []; } }
+  function fresh() { const s = document.getElementById('mapa'), m = map(); if (d3 !== 'ok' || edit) if (s && m && !hold) s.outerHTML = draw(m); }
+
+  /* ---------- Zmiany ---------- */
+  let queue = Promise.resolve();
+  function change(fn) {
+    return queue = queue.catch(() => {}).then(async () => { const was = map(); if (!was) return; const m = structuredClone(was); delete m.demo; if (fn(m) === false) return; past.push(was); if (past.length > 30) past.shift(); await save(m); render(); });
+  }
+  const bound = (m, t) => { t.x = Math.round(lim(t.x, 0, m.w)); t.y = Math.round(lim(t.y, 0, m.h)); return t; };
+  // Wolne miejsce na mapie dla nowej rabaty, a gdy go brak, środek.
+  function nestle(m, t) {
+    const o = boxed(t), busy = [...placed(m), ...live(m)].filter(x => x !== t && x.id !== t.id && x.kind !== 'sciezka').map(x => [x, boxed(x)]);
+    for (let y = o.h / 2 + 60; y <= m.h - o.h / 2; y += 50) for (let x = o.w / 2 + 60; x <= m.w - o.w / 2; x += 50) if (busy.every(([q, b]) => Math.abs(q.x - x) > (b.w + o.w) / 2 + 50 || Math.abs(q.y - y) > (b.h + o.h) / 2 + 90)) return bound(m, Object.assign(t, { x, y }));
+    return bound(m, Object.assign(t, middle(m)));
+  }
+  function middle(m) { const w = document.querySelector('.mapwrap'); if (!w || !zoom) return { x: m.w / 2, y: m.h / 2 }; const u = m.w / wide(m); return { x: (w.scrollLeft + w.clientWidth / 2) * u, y: (w.scrollTop + w.clientHeight / 2) * u }; }
+  const act = {
+    mapedit: () => { edit = !edit; sel = ''; pen = null; past = []; render(); $('[data-act=mapedit]').focus({ preventScroll: true }); },
+    maptop: () => { const up = Mapa3d.eye.tilt <= 1.2, a = Mapa3d.eye.tilt, b = up ? 1.5 : .78, t0 = performance.now(), step = t => { const f = moving() ? lim((t - t0) / 600, 0, 1) : 1; eye(v => { v.tilt = a + (b - a) * f * f * (3 - 2 * f); }); if (f < 1) requestAnimationFrame(step); }; step(t0); $('[data-act=maptop]').textContent = up ? 'Z ukosa' : 'Z góry'; },
+    mapzoom: d => { if (d3 === 'ok' && !edit) return eye(v => { v.zoom *= d.k > 0 ? 1.4 : 1 / 1.4; if (v.zoom < 1.05) v.zoom = 1; }); const m = map(), w = document.querySelector('.mapwrap'), a = ZOOM[zoom], c = [w.scrollLeft + w.clientWidth / 2, w.scrollTop + w.clientHeight / 2]; zoom = lim(zoom + Number(d.k), 0, ZOOM.length - 1); const k = ZOOM[zoom] / a; render(); const v = document.querySelector('.mapwrap'); v.scrollLeft = c[0] * k - v.clientWidth / 2; v.scrollTop = c[1] * k - v.clientHeight / 2; $(`[data-act=mapzoom][data-k="${d.k}"]`)?.focus({ preventScroll: true }); },
+    mapform: () => { const m = map() || { w: 2000, h: 2500 }, is = !!map(); open(`<form data-form="mapa"><h2>${is ? 'Wielkość ogrodu' : 'Mapa ogrodu'}</h2><p>Podaj wymiary całej działki. Mogą być przybliżone.</p><div class="two"><label class="f">Szerokość, m<input type="number" name="w" required min="3" max="200" step="any" value="${m.w / 100}"></label><label class="f">Długość, m<input type="number" name="h" required min="3" max="200" step="any" value="${m.h / 100}"></label></div>${is ? '' : '<label class="tick"><input type="checkbox" name="dom" checked><span>Wstaw od razu dom</span></label>'}${buttons(is ? 'Zapisz' : 'Utwórz mapę')}</form>`); },
+    mapadd: () => { const m = map(), box = k => { const t = { kind: k, x: 0, y: 0, w: KINDS[k][2], h: KINDS[k][3], pts: [[-90, 60], [-30, 10], [30, -10], [90, -60]] }, s = k === 'sciezka' ? 150 : Math.max(t.w, t.h) / 2 * 1.2; if (d3 === 'ok') { Object.assign(t, { id: 'ikona', r: 0 }, k === 'dom' ? { w: 900, h: 700 } : k === 'mur' || k === 'plot' ? { w: 250 } : k === 'zywoplot' ? { w: 220 } : k === 'sciezka' ? { line: along([[-150, 80], [-50, 60], [40, -50], [150, -80]]), w: 80 } : {}); return `<img src="${Mapa3d.icon(t)}" alt="">`; } if (k === 'sciezka') t.w = 50; return `<svg viewBox="${-s} ${-s} ${2 * s} ${2 * s}" aria-hidden="true">${look2(t)}</svg>`; }; open(`<div class="menu mapmenu"><h2>Co dodać?</h2><div class="kafle">${['dom', 'taras', 'sciezka', 'altana', 'pergola', 'oczko', 'drzewo', 'zywoplot', 'mur', 'plot', 'lawka'].map(k => `<button data-act="mapput" data-k="${k}">${box(k)}${KINDS[k][0]}</button>`).join('')}</div>${loose(m).length ? '<button data-act="mapplants">Moja roślina spoza rabat</button>' : ''}<button data-act="bed">Nowa rabata</button><button class="close" data-act="close">Anuluj</button></div>`); },
+    mapplants: () => open(`<div class="put"><h2>Która roślina?</h2><div class="legend">${loose(map()).map(p => `<button data-act="mapput" data-k="roslina" data-id="${esc(p.id)}">${ava(p)}<span><strong>${esc(p.name)}</strong><small>${esc(p.place || '')}</small></span></button>`).join('')}</div><button class="x" data-act="close">Anuluj</button></div>`),
+    mapput: d => { dlg.close(); if (d.k === 'sciezka') { pen = []; sel = ''; render(); return; } return change(m => { if (m.things.length >= 300) { toast('Na mapie jest już najwięcej elementów'); return false; } const t = { id: uid(), kind: d.k, w: KINDS[d.k][2], h: KINDS[d.k][3], r: 0, ...middle(m), ...(d.id ? { plant: d.id } : {}) }; m.things.push(d.k === 'dom' || d.k === 'roslina' ? nestle(m, t) : bound(m, t)); sel = t.id; }); },
+    mapbed: d => change(m => { m.beds = m.beds.filter(p => p.id !== d.id); const t = nestle(m, { id: d.id, x: 0, y: 0, r: 0 }); m.beds.push(t); if (edit) sel = d.id; }),
+    mapturn: async d => { await change(m => { const t = find(m, sel); if (!t) return false; if (t.pts) { const a = d.k * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); t.pts = t.pts.map(([x, y]) => [Math.round(x * c - y * s), Math.round(x * s + y * c)]); } else t.r = ((t.r || 0) + Number(d.k) + 360) % 360; }); $(`[data-act=mapturn][data-k="${d.k}"]`)?.focus({ preventScroll: true }); },
+    mapcopy: () => change(m => { const t = find(m, sel); if (!t || m.things.length >= 300) return false; const n = bound(m, { ...structuredClone(t), id: uid(), x: t.x + 80, y: t.y + 80 }); m.things.push(n); sel = n.id; }),
+    mapdrop: () => change(m => { m.things = m.things.filter(t => t.id !== sel); m.beds = m.beds.filter(t => t.id !== sel); sel = ''; }),
+    mapundo: () => queue = queue.then(async () => { const was = past.pop(); if (was) { sel = ''; await save(was); render(); } }), mappen: () => { pen = null; render(); },
+  };
+  const loose = m => plants().filter(p => p.group !== 'trawnik' && !m.things.some(t => t.plant === p.id) && !beds().some(b => b.spots.some(s => s.plant === p.id)));
+  async function submit(f, d) {
+    const cm = k => Math.round(Number(d.get(k)) * 100), w = cm('w'), h = cm('h'); if (!(w >= 300 && h >= 300 && w <= 20000 && h <= 20000)) throw new Error('Podaj wymiary od 3 do 200 metrów.');
+    const was = map(); if (was) { const m = structuredClone(was); delete m.demo; m.w = w; m.h = h; [...m.beds, ...m.things].forEach(t => bound(m, t)); past.push(was); await save(m); return; }
+    const m = { id: 'mapa', type: 'map', w, h, beds: [], things: [] }; if (d.get('dom')) m.things.push({ id: uid(), kind: 'dom', w: Math.min(1000, Math.round(w * .5)), h: Math.min(800, Math.round(h * .28)), r: 180, x: Math.round(w / 2), y: Math.round(Math.min(800, h * .28) / 2 + 60) });
+    for (const b of beds()) m.beds.push(nestle(m, { id: b.id, x: 0, y: 0, r: 0 })); await save(m); planTab = 'mapa'; edit = true; sel = ''; past = []; zoom = 0;
+  }
+  document.addEventListener('change', e => { if (e.target.dataset && 'mk' in e.target.dataset) { const v = e.target.value; change(m => { const t = find(m, sel); if (!t) return false; t.m = v; }).then(() => $('[data-mk]')?.focus({ preventScroll: true })).catch(fail); return; }
+    const k = e.target.dataset?.ms; if (!k) return; const i = e.target, v = Math.round(Number(i.value) * 100); if (!i.value || !Number.isFinite(v)) return render();
+    change(m => { const t = find(m, sel); if (!t) return false; t[k] = lim(v, i.min * 100, i.max * 100); if (t.kind === 'drzewo') t.h = t.w; }).then(() => $(`[data-ms=${k}]`)?.focus({ preventScroll: true })).catch(fail);
+  });
+
+  /* ---------- Palec i mysz ---------- */
+  document.addEventListener('pointerdown', e => {
+    const s = e.target.closest?.('#mapa'); if (!s || !edit || hold || e.button) return; const m = map(), p = at(s, e);
+    if (pen) { hold = { id: e.pointerId, s, trace: [[p.x, p.y]] }; s.setPointerCapture(e.pointerId); e.preventDefault(); return; }
+    const g = e.target.closest('[data-mt]'); if (!g) { hold = { id: e.pointerId, s, off: true, x0: e.clientX, y0: e.clientY }; return; }
+    const t = { ...find(m, g.dataset.mt) }; hold = { id: e.pointerId, s, g, t, dx: t.x - p.x, dy: t.y - p.y, x0: e.clientX, y0: e.clientY }; s.setPointerCapture(e.pointerId); e.preventDefault();
+  });
+  document.addEventListener('pointermove', e => {
+    if (!hold || e.pointerId !== hold.id || hold.off) return; const p = at(hold.s, e), m = map();
+    if (hold.trace) { const l = hold.trace.at(-1); if (Math.hypot(p.x - l[0], p.y - l[1]) > m.w / wide(m) * 4) { hold.trace.push([lim(p.x, 0, m.w), lim(p.y, 0, m.h)]); const d = hold.s.querySelector('#slad'); d.setAttribute('d', track(hold.trace)); d.setAttribute('stroke-width', 100); } return; }
+    if (!hold.moved && Math.hypot(e.clientX - hold.x0, e.clientY - hold.y0) < 6) return; hold.moved = true; hold.s.classList.add('rusza'); Object.assign(hold.t, { x: p.x + hold.dx, y: p.y + hold.dy }); bound(m, hold.t); hold.g.setAttribute('transform', `translate(${hold.t.x} ${hold.t.y}) rotate(${hold.t.r || 0})`); if (d3 === 'ok') Mapa3d.move(hold.t);
+  });
+  function lift(e) {
+    if (!hold || e.pointerId !== hold.id) return; const h = hold; hold = null; const ok = e.type === 'pointerup';
+    if (h.off) { if (ok && sel && Math.hypot(e.clientX - h.x0, e.clientY - h.y0) < 6) { sel = ''; render(); } return; }
+    if (h.trace) { const pts = ok && smooth(h.trace); if (!pts) { if (ok) toast('Ścieżka jest za krótka. Narysuj ją jeszcze raz.'); return render(); } pen = null; return change(m => { const b = boxOf(pts), x = Math.round(b.x + b.w / 2), y = Math.round(b.y + b.h / 2), t = { id: uid(), kind: 'sciezka', w: 100, h: 0, r: 0, x, y, pts: pts.map(q => [Math.round(q[0] - x), Math.round(q[1] - y)]) }; m.things.push(t); sel = t.id; }).catch(fail); }
+    if (!ok) return render(); sel = h.t.id; if (!h.moved) return render(); change(m => { Object.assign(find(m, h.t.id), { x: h.t.x, y: h.t.y }); }).catch(fail);
+  }
+  document.addEventListener('pointerup', lift); document.addEventListener('pointercancel', lift);
+  function smooth(t) {
+    const at = [0]; for (let i = 1; i < t.length; i++) at.push(at[i - 1] + Math.hypot(t[i][0] - t[i - 1][0], t[i][1] - t[i - 1][1])); const len = at.at(-1); if (t.length < 3 || len < 80) return null;
+    const n = lim(Math.round(len / 90), 4, 28); let i = 1, o = Array.from({ length: n }, (_, k) => { const q = len * k / (n - 1); while (i < t.length - 1 && at[i] < q) i++; const f = lim((q - at[i - 1]) / (at[i] - at[i - 1] || 1), 0, 1); return [t[i - 1][0] + (t[i][0] - t[i - 1][0]) * f, t[i - 1][1] + (t[i][1] - t[i - 1][1]) * f]; });
+    return o.map((p, k) => k && k < n - 1 ? [(o[k - 1][0] + 2 * p[0] + o[k + 1][0]) / 4, (o[k - 1][1] + 2 * p[1] + o[k + 1][1]) / 4] : p);
+  }
+  document.addEventListener('keydown', e => {
+    const g = e.target.closest?.('[data-mt]'); if (!g) return; const id = g.dataset.mt, d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key], back = () => $(`[data-mt="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sel = id; render(); back(); } else if (d) { e.preventDefault(); sel = id; const k = e.shiftKey ? 100 : 20; change(m => { const t = find(m, id); t.x += d[0] * k; t.y += d[1] * k; bound(m, t); }).then(back).catch(fail); }
+  });
+
+  /* ---------- Kopia i przykład ---------- */
+  // Dokładny opis domu z pliku: same liczby w rozsądnych granicach i znane materiały.
+  function cleanPlan(p) {
+    const num = (v, a, b) => Number.isFinite(v) && v >= a && v <= b, row = (r, n) => Array.isArray(r) && r.length === n && r.every(v => num(v, -60, 60)); if (!p || typeof p !== 'object' || !num(p.w, 2, 60) || !num(p.h, 2, 60) || !num(p.szczyt, 2, 30) || !num(p.tan, 0, 3) || !num(p.gr, .05, 1) || !num(p.wysun, 0, 2) || !Array.isArray(p.bx) || !Array.isArray(p.od)) return null;
+    return { w: p.w, h: p.h, szczyt: p.szczyt, tan: p.tan, gr: p.gr, wysun: p.wysun, bx: p.bx.filter(r => Array.isArray(r) && /^(bialy|grafit|drzwi|rowek|szyba|cokol|lampa|cegla|kamien|deska|kostka|plyty)$/.test(r[0]) && row(r.slice(1), 6)).slice(0, 300), od: p.od.filter(r => row(r, 5)).slice(0, 40) };
+  }
+  function clean(i) {
+    if (!Number.isFinite(i.w) || !Number.isFinite(i.h)) return null; const w = Math.round(lim(i.w, 300, 20000)), h = Math.round(lim(i.h, 300, 20000)), ok = t => t && typeof t.id === 'string' && Number.isFinite(t.x) && Number.isFinite(t.y), r = t => Number.isFinite(t.r) ? ((Math.round(t.r) % 360) + 360) % 360 : 0, arr = a => Array.isArray(a) ? a : [];
+    return { w, h, beds: arr(i.beds).filter(ok).slice(0, 200).map(t => bound({ w, h }, { id: t.id, x: t.x, y: t.y, r: r(t) })), things: arr(i.things).filter(t => ok(t) && Object.hasOwn(KINDS, t.kind)).slice(0, 300).map(t => {
+      const o = bound({ w, h }, { id: t.id, kind: t.kind, x: t.x, y: t.y, r: r(t), w: Math.round(lim(Number(t.w) || KINDS[t.kind][2], 30, 5000)), h: ['sciezka', 'roslina'].includes(t.kind) ? 0 : Math.round(lim(Number(t.h) || KINDS[t.kind][3], 30, 5000)) }); if (t.kind === 'roslina') o.w = 0; if (LOOKS[t.kind]?.some(q => q[0] === t.m)) o.m = t.m; if (t.kind === 'dom' && t.plan) { const p = cleanPlan(t.plan); if (p) o.plan = p; }
+      if (t.kind === 'roslina') { if (typeof t.plant !== 'string') return null; o.plant = t.plant; } if (t.kind === 'sciezka') { const p = arr(t.pts).filter(q => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1])).slice(0, 40).map(q => [lim(q[0], -20000, 20000), lim(q[1], -20000, 20000)]); if (p.length < 2) return null; o.pts = p; } return o; }).filter(Boolean) };
+  }
+  async function demo() {
+    if (map()) return; const by = n => plants().find(p => p.demo && p.species === n), b = beds()[0], T = (kind, x, y, w, h, more) => ({ id: uid(), kind, x, y, w, h, r: 0, ...more });
+    await save({ id: 'mapa', type: 'map', demo: true, w: 1800, h: 2000, beds: b ? [{ id: b.id, x: 1230, y: 900, r: 0 }] : [], things: [T('dom', 720, 400, 1120, 640, { r: 180 }), T('taras', 1480, 500, 380, 420), T('pergola', 1480, 500, 360, 380), T('sciezka', 640, 1360, 110, 0, { pts: [[80, -650], [40, -420], [-70, -160], [-40, 120], [60, 340], [40, 640]] }), T('oczko', 1150, 1480, 340, 230), T('zywoplot', 900, 1945, 1700, 70), T('altana', 1540, 1700, 270, 270), T('lawka', 850, 1520, 150, 50), T('drzewo', 230, 1600, 400, 400), T('drzewo', 1690, 960, 90, 90, { m: 'kolumna' }), T('drzewo', 1690, 1090, 90, 90, { m: 'kolumna' }), T('drzewo', 1000, 1740, 260, 260, { m: 'klon' }),
+      ...[['lilak', 260, 1150], ['magnolia', 330, 860], ['klon-palmowy', 1580, 1290], ['wrzos', 500, 860], ['hortensja-bukietowa', 900, 1780], ['roza-rabatowa', 780, 880]].filter(x => by(x[0])).map(([s, x, y]) => T('roslina', x, y, 0, 0, { plant: by(s).id }))] });
+  }
+  return { view, after, fresh, act, submit, clean, demo, is: () => !!map() };
+})();

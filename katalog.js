@@ -481,6 +481,87 @@ CATALOG.push(
   { id: 'przebisnieg', name: "Przebiśnieg", latin: "Galanthus", group: 'cebulowe', color: '#f3f6ee', light: 'półcień', water: 'średnie', bloom: [2, 3], tasks: [
     [[9], "Posadź cebulki od razu po zakupie, szybko wysychają."],
     [[4], "Rozsadź gęste kępy zaraz po kwitnieniu, z zielonymi liśćmi."] ] },
+  { id: 'zawciag', name: "Zawciąg nadmorski", latin: "Armeria maritima", group: 'bylina', color: '#e58fb8', light: 'słońce', water: 'małe', bloom: [5, 6, 7], tasks: [
+    [[6, 7], "Zetnij przekwitłe główki, często zakwitnie ponownie."],
+    [[4, 9], "Podziel starą kępę, gdy łysieje w środku."] ] },
+  { id: 'osteospermum', name: "Osteospermum (stokrotka afrykańska)", latin: "Osteospermum", group: 'bylina', color: '#efc3da', light: 'słońce', water: 'średnie', bloom: [6, 7, 8, 9], tasks: [
+    [[5], "Posadź do gruntu po połowie maja, gdy miną przymrozki."],
+    [[6, 7, 8], "Usuwaj przekwitłe kwiaty, wtedy tworzy nowe pąki.", 1],
+    [[9, 10], "Przenieś roślinę do jasnego, chłodnego pomieszczenia, bo nie zimuje w gruncie."] ] },
+  { id: 'orlik', name: "Orlik", latin: "Aquilegia", group: 'bylina', color: '#8272c4', light: 'słońce lub półcień', water: 'średnie', bloom: [5, 6], tasks: [
+    [[6, 7], "Zetnij przekwitłe pędy, jeśli nie chcesz samosiewu."],
+    [[3], "Usuń zaschnięte liście, nowe wyrosną z nasady."] ] },
+  { id: 'ostnica', name: "Ostnica cieniutka", latin: "Nassella tenuissima", group: 'trawa', color: '#d6c08a', light: 'słońce', water: 'małe', bloom: [6, 7, 8], tasks: [
+    [[4], "Wyczesz palcami suche źdźbła. Nie przycinaj jej nisko."],
+    [[11], "Osłoń kępę i chroń ją przed zimową wilgocią."] ] },
+  { id: 'perukowiec', name: "Perukowiec podolski", latin: "Cotinus coggygria", group: 'krzew', color: '#7b3f5a', light: 'słońce', water: 'małe', bloom: [6, 7, 8], tasks: [
+    [[3], "Usuń przemarznięte i krzyżujące się pędy. Mocne cięcie daje większe liście, ale mniej „peruk”."],
+    [[6, 7], "Podlewaj tylko młode krzewy, starsze dobrze znoszą suszę.", 1] ] },
+  { id: 'katalpa', name: "Katalpa (surmia) na pniu", latin: "Catalpa bignonioides 'Nana'", group: 'drzewo', color: '#dfe3b8', light: 'słońce', water: 'średnie', bloom: [], tasks: [
+    [[3], "Przytnij koronę, żeby zachowała kształt kuli. Liście wyrosną późno, dopiero w maju."],
+    [[11], "Osłoń pień i koronę młodego drzewka przed mrozem."] ] },
+  { id: 'wierzba-hakuro', name: "Wierzba Hakuro Nishiki", latin: "Salix integra 'Hakuro-nishiki'", group: 'krzew', color: '#dfe6b5', light: 'słońce lub półcień', water: 'duże', bloom: [], tasks: [
+    [[3], "Przytnij krótko pędy korony."],
+    [[6, 7], "Skróć młode pędy, nowe przyrosty będą znowu różowo-białe."],
+    [[6, 7, 8], "Podlewaj w czasie suszy, źle ją znosi.", 1] ] },
+  { id: 'jalowiec-skalny', name: "Jałowiec skalny, kolumnowy", latin: "Juniperus scopulorum", group: 'iglak', color: '#7d9aa0', light: 'słońce', water: 'małe', bloom: [], tasks: [
+    [[4], "Podaj nawóz do iglaków."],
+    [[4, 5], "Wytnij suche gałązki. Nie tnij w stare, bezlistne drewno."],
+    [[11], "Zwiąż luźno koronę, żeby ciężki śnieg jej nie rozchylił."] ] },
+  { id: 'sosna', name: "Sosna", latin: "Pinus", group: 'iglak', color: '#5d7a52', light: 'słońce', water: 'małe', bloom: [], tasks: [
+    [[4], "Podaj nawóz do iglaków."],
+    [[5, 6], "Skróć młode, jasne przyrosty o połowę, jeśli chcesz zagęścić koronę."],
+    [[11], "Podlej przed mrozami młode okazy."] ] },
+  { id: 'jodla', name: "Jodła koreańska", latin: "Abies koreana", group: 'iglak', color: '#4d6f4c', light: 'słońce lub półcień', water: 'średnie', bloom: [], tasks: [
+    [[4], "Podaj nawóz do iglaków."],
+    [[7, 8], "Podlewaj w czasie suszy. Jodła źle znosi suche podłoże."],
+    [[11], "Podlej obficie przed mrozami."] ] },
+  { id: 'tuja-zlota', name: "Żywotnik złocisty", latin: "Thuja occidentalis", group: 'iglak', color: '#c2b440', light: 'słońce', water: 'średnie', bloom: [], tasks: [
+    [[4], "Podaj nawóz do iglaków."],
+    [[6], "Przytnij lekko młode przyrosty, jeśli chcesz utrzymać kształt."],
+    [[11], "Podlej obficie przed mrozami. Jest zimozielony."] ] },
+  { id: 'ostrokrzew', name: "Ostrokrzew", latin: "Ilex", group: 'krzew', color: '#dccb62', light: 'słońce lub półcień', water: 'średnie', bloom: [5, 6], tasks: [
+    [[4], "Podaj nawóz i wytnij przemarznięte pędy."],
+    [[11], "Podlej obficie i osłoń przed mroźnym wiatrem. Jest zimozielony."] ] },
+  { id: 'winorosl', name: "Winorośl", latin: "Vitis", group: 'pnacze', color: '#8fae55', light: 'słońce', water: 'średnie', bloom: [6], tasks: [
+    [[2, 3], "Przytnij mocno zeszłoroczne pędy, zanim ruszą soki."],
+    [[6, 7], "Usuń część bocznych pędów i przywiąż najdłuższe."],
+    [[9, 10], "Zbierz dojrzałe owoce."] ] },
+  { id: 'sloneczniczek', name: "Słoneczniczek szorstki", latin: "Heliopsis helianthoides", group: 'bylina', color: '#f4b324', light: 'słońce', water: 'średnie', bloom: [7, 8, 9], tasks: [
+    [[7, 8], "Wycinaj przekwitłe kwiaty, a będzie kwitł dłużej."],
+    [[3, 11], "Zetnij suche pędy tuż nad ziemią."] ] },
+  { id: 'ambrowiec', name: "Ambrowiec amerykański na pniu", latin: "Liquidambar styraciflua 'Gum Ball'", group: 'drzewo', color: '#c4502e', light: 'słońce', water: 'średnie', bloom: [], tasks: [
+    [[3], "Usuń suche i krzyżujące się pędy. Kula sama trzyma kształt, nie wymaga mocnego cięcia."],
+    [[6, 7, 8], "Podlewaj młode drzewko w czasie suszy.", 1],
+    [[11], "Osłoń pień i koronę młodego drzewka przed mrozem."] ] },
+  { id: 'pieris', name: "Pieris japoński", latin: "Pieris japonica", group: 'krzew', color: '#f4efe6', light: 'półcień', water: 'średnie', bloom: [3, 4, 5], tasks: [
+    [[4, 5], "Podaj nawóz do roślin kwasolubnych."],
+    [[5, 6], "Usuń przekwitłe kwiatostany, uważając na młode przyrosty."],
+    [[11], "Podlej obficie przed mrozami i osłoń przed wiatrem. Jest zimozielony."] ] },
+  { id: 'skimmia', name: "Skimia japońska", latin: "Skimmia japonica", group: 'krzew', color: '#a3303c', light: 'półcień', water: 'średnie', bloom: [4, 5], tasks: [
+    [[4], "Podaj nawóz do roślin kwasolubnych."],
+    [[6, 7, 8], "Podlewaj w czasie suszy, najlepiej miękką wodą.", 1],
+    [[11], "Osłoń przed mroźnym wiatrem i zimowym słońcem."] ] },
+  { id: 'trzmielina', name: "Trzmielina Fortune’a", latin: "Euonymus fortunei", group: 'krzew', color: '#e3d24f', light: 'słońce lub półcień', water: 'średnie', bloom: [], tasks: [
+    [[4], "Przytnij pędy, żeby krzew się zagęścił."],
+    [[5, 6], "Wytnij pędy z całkiem zielonymi liśćmi, bo zdominują kolorowe."] ] },
+  { id: 'sadziec', name: "Sadziec Chocolate", latin: "Ageratina altissima 'Chocolate'", group: 'bylina', color: '#4b3140', light: 'słońce lub półcień', water: 'średnie', bloom: [9, 10], tasks: [
+    [[3, 4], "Zetnij zeszłoroczne pędy tuż nad ziemią."],
+    [[6], "Uszczyknij wierzchołki, wtedy kępa będzie niższa i gęstsza."],
+    [[7, 8], "Podlewaj w czasie suszy.", 1] ] },
+  { id: 'trzeslica', name: "Trzęślica", latin: "Molinia", group: 'trawa', color: '#c2a566', light: 'słońce lub półcień', water: 'średnie', bloom: [8, 9, 10], tasks: [
+    [[3], "Usuń suche źdźbła. Zwykle same odpadają zimą."],
+    [[4], "Podziel zbyt dużą kępę."] ] },
+  { id: 'proso', name: "Proso rózgowate", latin: "Panicum virgatum", group: 'trawa', color: '#b98a6a', light: 'słońce', water: 'średnie', bloom: [8, 9, 10], tasks: [
+    [[3, 4], "Zetnij kępę około 10 cm nad ziemią. Rusza późno, dopiero w maju."],
+    [[4, 5], "Podziel starą kępę, gdy łysieje w środku."] ] },
+  { id: 'imperata', name: "Imperata cylindryczna Red Baron", latin: "Imperata cylindrica 'Red Baron'", group: 'trawa', color: '#a92a35', light: 'słońce', water: 'średnie', bloom: [], tasks: [
+    [[4], "Zetnij suche liście tuż nad ziemią."],
+    [[6, 7], "Wytnij pędy z całkiem zielonymi liśćmi."],
+    [[11], "Okryj kępę korą lub liśćmi, młode rośliny mogą przemarzać."] ] },
+  { id: 'drzaczka', name: "Drżączka średnia", latin: "Briza media", group: 'trawa', color: '#c9b07c', light: 'słońce', water: 'małe', bloom: [5, 6, 7], tasks: [
+    [[3], "Wyczesz suche źdźbła z kępy."],
+    [[8], "Zetnij przekwitłe kłosy, nadają się na suche bukiety."] ] },
   { id: 'mieczyk', name: "Mieczyk", latin: "Gladiolus", group: 'cebulowe', color: '#e0526b', light: 'słońce', water: 'średnie', bloom: [7, 8, 9], tasks: [
     [[4, 5], "Posadź bulwy, najlepiej w kilku turach co dwa tygodnie. Będą kwitły dłużej."],
     [[7, 8], "Przywiąż wysokie pędy do podpór."],
@@ -528,6 +609,29 @@ Object.assign(PLANTING, {
   'hiacynt': [12,18,"żyzna, lekka, przepuszczalna", "20–30", "Cebule mogą podrażniać skórę, sadź w rękawiczkach."],
   'szafirek': [5,8,"przeciętna ogrodowa, przepuszczalna", "15–20", "Łatwo się rozsiewa i wraca co roku."],
   'przebisnieg': [5,8,"próchnicza, umiarkowanie wilgotna", "10–20", "Sadź na głębokość 4–5 cm, w grupach pod krzewami."],
+  'zawciag': [20,25,"lekka, piaszczysta, przepuszczalna, uboga", "15–25", "Nie znosi mokrej ziemi zimą."],
+  'osteospermum': [25,35,"przepuszczalna, umiarkowanie żyzna", "25–40"],
+  'orlik': [30,40,"próchnicza, przepuszczalna, umiarkowanie wilgotna", "40–80", "Roślina jest trująca."],
+  'ostnica': [30,40,"lekka, przepuszczalna, raczej sucha", "40–60"],
+  'perukowiec': [150,250,"przeciętna ogrodowa, przepuszczalna, może być uboga i wapienna", "200–400", "Sok może podrażniać skórę."],
+  'katalpa': [200,300,"żyzna, przepuszczalna, umiarkowanie wilgotna", "200–350", "Wybierz miejsce osłonięte od wiatru."],
+  'wierzba-hakuro': [100,150,"żyzna, wilgotna", "100–200"],
+  'jalowiec-skalny': [60,100,"lekka, przepuszczalna, może być uboga", "200–400", "Nie sadź obok grusz, przenosi ich rdzę."],
+  'sosna': [80,150,"lekka, przepuszczalna, może być uboga", "200–600"],
+  'jodla': [100,200,"żyzna, przepuszczalna, lekko kwaśna, umiarkowanie wilgotna", "150–400"],
+  'tuja-zlota': [70,120,"przeciętna ogrodowa, umiarkowanie wilgotna", "150–300", "Roślina jest trująca."],
+  'ostrokrzew': [60,120,"próchnicza, przepuszczalna, lekko kwaśna, umiarkowanie wilgotna", "100–250", "Owoce są trujące."],
+  'winorosl': [100,200,"przepuszczalna, ciepła, umiarkowanie sucha", "300–800"],
+  'sloneczniczek': [50,60,"żyzna, umiarkowanie wilgotna", "100–150"],
+  'ambrowiec': [200,300,"żyzna, umiarkowanie wilgotna, lekko kwaśna", "250–400", "Jesienią liście czerwienieją."],
+  'pieris': [80,120,"kwaśna, próchnicza, przepuszczalna, umiarkowanie wilgotna", "80–200", "Roślina jest trująca."],
+  'skimmia': [50,80,"kwaśna, próchnicza, umiarkowanie wilgotna", "50–100", "Czerwone owoce pojawią się tylko, gdy obok rośnie okaz męski i żeński. Są trujące."],
+  'trzmielina': [40,60,"przeciętna ogrodowa, przepuszczalna", "30–60", "Roślina jest trująca."],
+  'sadziec': [60,80,"żyzna, umiarkowanie wilgotna", "100–150", "Cała roślina jest trująca."],
+  'trzeslica': [45,70,"przepuszczalna, umiarkowanie wilgotna, lekko kwaśna", "60–200"],
+  'proso': [50,80,"przeciętna ogrodowa, przepuszczalna", "100–180"],
+  'imperata': [30,40,"żyzna, przepuszczalna, umiarkowanie wilgotna", "30–50"],
+  'drzaczka': [25,35,"przeciętna ogrodowa, przepuszczalna", "30–60"],
   'mieczyk': [12,20,"żyzna, przepuszczalna, umiarkowanie wilgotna", "80–150"],
 });
 // Wiosenne cebule zasychają latem, więc na planie mogą rosnąć między bylinami.
