@@ -545,6 +545,13 @@ CATALOG.push(
   { id: 'trzmielina', name: "Trzmielina Fortune’a", latin: "Euonymus fortunei", group: 'krzew', color: '#e3d24f', light: 'słońce lub półcień', water: 'średnie', bloom: [], tasks: [
     [[4], "Przytnij pędy, żeby krzew się zagęścił."],
     [[5, 6], "Wytnij pędy z całkiem zielonymi liśćmi, bo zdominują kolorowe."] ] },
+  { id: 'trzmielina-pien', name: "Trzmielina na pniu", latin: "Euonymus fortunei", group: 'krzew', color: '#e3d24f', light: 'słońce lub półcień', water: 'średnie', bloom: [], tasks: [
+    [[4], "Przytnij koronę, żeby była gęsta i okrągła."],
+    [[5, 6, 7], "Usuwaj pędy wyrastające z pnia i z ziemi."],
+    [[10], "Sprawdź palik i wiązania przed zimą."] ] },
+  { id: 'perowskia', name: "Perowskia", latin: "Perovskia atriplicifolia", group: 'krzew', color: '#7f79cf', light: 'słońce', water: 'małe', bloom: [7, 8, 9], tasks: [
+    [[4], "Przytnij pędy nisko, na około 15–20 cm. Zakwitnie na nowych."],
+    [[10, 11], "Nie przycinaj na zimę, suche pędy chronią roślinę."] ] },
   { id: 'sadziec', name: "Sadziec Chocolate", latin: "Ageratina altissima 'Chocolate'", group: 'bylina', color: '#4b3140', light: 'słońce lub półcień', water: 'średnie', bloom: [9, 10], tasks: [
     [[3, 4], "Zetnij zeszłoroczne pędy tuż nad ziemią."],
     [[6], "Uszczyknij wierzchołki, wtedy kępa będzie niższa i gęstsza."],
@@ -627,6 +634,8 @@ Object.assign(PLANTING, {
   'pieris': [80,120,"kwaśna, próchnicza, przepuszczalna, umiarkowanie wilgotna", "80–200", "Roślina jest trująca."],
   'skimmia': [50,80,"kwaśna, próchnicza, umiarkowanie wilgotna", "50–100", "Czerwone owoce pojawią się tylko, gdy obok rośnie okaz męski i żeński. Są trujące."],
   'trzmielina': [40,60,"przeciętna ogrodowa, przepuszczalna", "30–60", "Roślina jest trująca."],
+  'trzmielina-pien': [70,100,"przeciętna ogrodowa, przepuszczalna", "80–130", "Roślina jest trująca. Pień trzymaj przy paliku."],
+  'perowskia': [45,60,"lekka, przepuszczalna, raczej sucha", "60–120", "Nie znosi mokrej ziemi zimą."],
   'sadziec': [60,80,"żyzna, umiarkowanie wilgotna", "100–150", "Cała roślina jest trująca."],
   'trzeslica': [45,70,"przepuszczalna, umiarkowanie wilgotna, lekko kwaśna", "60–200"],
   'proso': [50,80,"przeciętna ogrodowa, przepuszczalna", "100–180"],

@@ -426,3 +426,12 @@ body:has(.uklad) .fab { display: none; }
 /* Szybkie zdjęcie */
 .dwa { display: flex; gap: 8px; align-items: center; } .dwa .round { min-height: 0; padding: 0; } .dwa .ico { width: 25px; height: 25px; } [data-act=snap] .ico { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; flex: none; } button[data-act=snap]:not(.round) { gap: 9px; } button[data-act=snap]:not(.round) .ico { width: 22px; height: 22px; }
 .klatka { flex-direction: column; gap: 6px; padding: 0; min-height: 0; background: none; border-radius: 16px; font-size: .85rem; font-weight: 500; color: var(--soft); } .klatka img { width: 124px; height: 124px; object-fit: cover; border-radius: 16px; border: var(--edge); }
+
+#kindhelp:empty { display: none; } #kindhelp { display: grid; gap: 8px; }
+
+/* Odległości zaznaczonej rośliny */
+.odl { pointer-events: none; } .odl path { fill: none; stroke: #fff; stroke-width: 2; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; } .odl path.brzeg { stroke: #ffd66b; } .odl path.zle { stroke: #ff8468; }
+.odl rect { fill: #fffdf9; stroke: #6f5e51; stroke-width: 1; } .odl text { font: 700 12.5px Roboto, "Segoe UI", sans-serif; fill: #2a201a; } .odl .brzeg rect { fill: #ffe9ae; } .odl .zle rect { fill: #b5381d; stroke: #fff; } .odl .zle text { fill: #fff; }
+
+/* Rozpoznawanie roślin */
+#idres:empty { display: none; } #idres, .hits { display: grid; gap: 10px; } .hits button { width: 100%; justify-content: space-between; text-align: left; gap: 14px; } .hits span { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; } .hits small { font-weight: 500; color: var(--soft); } .hits b { flex: none; } .adres { overflow-wrap: anywhere; user-select: all; } [data-form=plantkey] ol { padding-left: 22px; display: grid; gap: 6px; margin: 10px 0 0; }
