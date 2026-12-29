@@ -116,7 +116,7 @@ function tasksFor(m, year) {
   for (const p of plants()) if (p.species && !p.quiet) seen.set(p.species, [...(seen.get(p.species) || []), p]);
   for (const [id, ps] of seen) {
     const s = species(id); if (!s) continue;
-    s.tasks.forEach(([ms, text, rep], i) => { if (ms.includes(m)) out.push({ key: `d:${year}:${id}:${i}${rep ? ':' + m : ''}`, who: ps.map(p => p.name).join(', '), text, p: ps[0] }); });
+    s.tasks.forEach(([ms, text, rep], i) => { if (ms.includes(m)) out.push({ key: `d:${year}:${id}:${i}${rep ? ':' + m : ''}`, who: ps.map(p => p.name).join(', '), text, p: ps[0], n: ps.length, rep: !!rep, last: !ms.includes(m % 12 + 1) }); });
   }
   for (const t of list('task')) if (t.months.includes(m)) { const p = items.get(t.plant); out.push({ key: `d:${year}:${t.id}:${m}`, who: p && !p.deleted ? p.name : 'Moja praca', p: p && !p.deleted ? p : null, text: t.text, own: t.id }); }
   return out;
@@ -131,12 +131,25 @@ const demoLeft = () => { const have = new Set(plants().map(p => p.name)); return
 const card = x => `<div class="spec"><a href="#/gatunek/${x.id}">${picture({ species: x.id, group: x.group, color: x.color })}<span>${esc(x.name)}</span></a>${plants().some(p => p.species === x.id) ? '<i class="have" title="Masz w ogrodzie">✓</i>' : `<button class="plus" data-act="quick" data-id="${x.id}" aria-label="Dodaj do ogrodu: ${esc(x.name)}">+</button>`}</div>`;
 
 // ---------- podlewanie ----------
-// Odstęp w dniach zależy od potrzeb gatunku; własna wartość w polu „every”, 0 wyłącza.
-const WATER = { 'duże': 3, 'średnie': 7, 'małe': 14 };
+// Młoda roślina (do dwóch lat od posadzenia) potrzebuje regularnej wody, zadomowiona tylko w suszę.
+// Własna wartość w polu „every” ma pierwszeństwo i nie liczy deszczu (na przykład donica pod dachem), 0 wyłącza.
+const WATER = { 'duże': 3, 'średnie': 7, 'małe': 14 }, CALM = { 'duże': 7, 'średnie': 14, 'małe': 28 };
 const wet = () => { const m = new Date().getMonth() + 1; return m >= 4 && m <= 10; };
-const everyOf = p => Number.isFinite(p.every) ? p.every : WATER[species(p.species)?.water] || 0;
-const daysTo = p => p.watered ? everyOf(p) - Math.round((Date.parse(today()) - Date.parse(p.watered)) / 864e5) : 0;
-const thirsty = () => wet() ? plants().filter(p => everyOf(p) && (p.watered === today() || daysTo(p) <= 0)) : [];
+const ownTime = p => Number.isFinite(p.every);
+const young = p => { const d = (Date.parse(today()) - Date.parse(p.planted)) / 864e5; return d >= 0 && d < 730; };
+const autoOf = p => EARLY.includes(p.species) ? 0 : (young(p) ? WATER : CALM)[species(p.species)?.water] || 0;
+const everyOf = p => ownTime(p) ? p.every : autoOf(p);
+const often = p => ownTime(p) || young(p), waterTime = p => { const m = new Date().getMonth() + 1; return often(p) ? wet() : m >= 5 && m <= 9; };
+// Ostatni dzień, w którym roślina dostała wodę: z konewki albo z porządnego deszczu.
+const lastWet = p => [p.watered, ownTime(p) ? '' : wx?.soak, often(p) ? '' : wx?.from || `${new Date().getFullYear()}-04-30`].filter(Boolean).sort().at(-1);
+const daysTo = p => { const l = lastWet(p); return l ? everyOf(p) - Math.round((Date.parse(today()) - Date.parse(l)) / 864e5) : 0; };
+const thirsty = () => plants().filter(p => everyOf(p) && waterTime(p) && (p.watered === today() || daysTo(p) <= 0));
+const dryPlaces = () => { const by = new Map(); for (const p of thirsty()) { const k = p.place || 'Ogród'; by.set(k, [...(by.get(k) || []), p]); } return [...by].map(([k, v]) => ({ k, v, left: v.filter(p => p.watered !== today()) })); };
+// Wiele roślin naraz jednym zapisem do bazy, żeby cały ogród odhaczał się od razu.
+async function waterMany(ps, on) {
+  const l = ps.filter(p => (p.watered === today()) !== on).map(p => ({ ...p, watered: on ? today() : p.wateredPrev || '', wateredPrev: on ? p.watered || '' : '', updated: Date.now() })); if (!l.length) return;
+  await write('items', s => l.forEach(i => s.put(i))); l.forEach(i => items.set(i.id, i));
+}
 const inDays = n => n === 1 ? 'codziennie' : `co ${n} dni`;
 const setWater = (p, on) => save({ ...p, watered: on ? today() : p.wateredPrev || '', wateredPrev: on ? p.watered || '' : '' });
 
@@ -147,12 +160,12 @@ const SKY = c => c === 0 ? 'słonecznie' : c <= 2 ? 'lekkie chmury' : c === 3 ? 
 async function weather() {
   const c = config(); if (!Number.isFinite(c.lat)) { wx = null; return; }
   const key = `${c.lat},${c.lon}`; let old = null; try { old = JSON.parse(localStorage.getItem('pogoda')); } catch { /* uszkodzony zapis pomijamy */ }
-  if (old?.key === key && Date.now() - old.at < 6 * 36e5) wx = old;
+  if (old?.key === key && old.from && Date.now() - old.at < 6 * 36e5) wx = old;
   if (wx?.key === key && Date.now() - wx.at < 36e5) return render();
   try {
-    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${c.lat}&longitude=${c.lon}&current=temperature_2m,weather_code&daily=precipitation_sum,temperature_2m_min,temperature_2m_max&timezone=auto&forecast_days=2`, { signal: AbortSignal.timeout(8000) });
-    if (!r.ok) return; const j = await r.json();
-    wx = { key, at: Date.now(), day: today(), t: Math.round(j.current.temperature_2m), code: j.current.weather_code, rain: j.daily.precipitation_sum[0], min: Math.min(...j.daily.temperature_2m_min), max: j.daily.temperature_2m_max[0] };
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${c.lat}&longitude=${c.lon}&current=temperature_2m,weather_code&daily=precipitation_sum,temperature_2m_min,temperature_2m_max&timezone=auto&forecast_days=2&past_days=31`, { signal: AbortSignal.timeout(8000) });
+    if (!r.ok) return; const j = await r.json(), D = j.daily, mm = D.precipitation_sum.map(x => x || 0), i = Math.max(0, D.time.indexOf(today())); let k = i - 1; while (k >= 0 && mm[k] + (mm[k - 1] || 0) < 10) k--; if (k > 0 && mm[k - 1] > mm[k]) k--;
+    wx = { key, at: Date.now(), day: today(), t: Math.round(j.current.temperature_2m), code: j.current.weather_code, rain: mm[i], next: mm[i + 1] || 0, min: Math.min(...D.temperature_2m_min.slice(i)), max: D.temperature_2m_max[i], from: D.time[0], soak: k >= 0 ? D.time[k] : '' };
     localStorage.setItem('pogoda', JSON.stringify(wx)); if (!dlg.open) render();
   } catch { /* bez internetu zostaje ostatnia pogoda */ }
 }
@@ -224,28 +237,112 @@ const ico = n => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICON
 const list2 = (icon, t, n, side, rows) => `<section class="todo">${n ? `<b class="badge" aria-label="Zostało: ${n}">${n}</b>` : ''}<header>${ico(icon)}<h2>${t}</h2>${side}</header>${rows}</section>`;
 const spot = t => `<h3 class="spot">${ico('miejsce')}<span>${esc(t)}</span></h3>`;
 
-function waterCard() {
-  const ps = thirsty(); if (!ps.length) return '';
-  const left = ps.filter(p => p.watered !== today()).length, by = new Map();
-  for (const p of ps) { const k = p.place || 'Ogród'; by.set(k, [...(by.get(k) || []), p]); }
-  return list2('woda', 'Podlewanie', left, left ? '<button class="pill" data-act="waterall">Wszystko gotowe</button>' : '<span class="soft">Gotowe</span>',
-    [...by].map(([k, v]) => spot(k) + `<ul class="tasks">${v.map(p => `<li><label><input type="checkbox" data-water="${esc(p.id)}" ${p.watered === today() ? 'checked' : ''}>${ava(p)}<span class="${p.watered === today() ? 'done' : ''}"><strong>${esc(p.name)}</strong><small>${inDays(everyOf(p))}${p.dose ? `, ${esc(p.dose)}` : ''}</small></span></label></li>`).join('')}</ul>`).join(''));
+const wetOpen = new Set();
+const wetRow = p => `<li><label><input type="checkbox" data-water="${esc(p.id)}" ${p.watered === today() ? 'checked' : ''}>${ava(p)}<span class="${p.watered === today() ? 'done' : ''}"><strong>${esc(p.name)}</strong><small>${young(p) && !ownTime(p) ? 'młoda, ' : ''}${inDays(everyOf(p))}${p.dose ? `, ${esc(p.dose)}` : ''}</small></span></label></li>`;
+function rainLine() {
+  if (!wx) return 'Sprawdź palcem ziemię kilka centymetrów w głąb. Jeśli jest wilgotna, poczekaj.';
+  const soon = wx.day === today() ? Math.round(wx.rain + (wx.next || 0)) : 0; if (soon >= 10) return `Do jutra ma spaść około ${soon} mm deszczu. Możesz poczekać.`;
+  return wx.soak ? `Ostatni porządny deszcz: ${fmt(wx.soak)}.` : 'Od miesiąca nie było porządnego deszczu.';
 }
-function jobsCard(m) {
-  const y = yearOf(m), ts = tasksFor(m, y), gen = GENERAL[m].map((text, i) => ({ key: `d:${y}:ogolne:${m}:${i}`, text }));
+function waterCard() {
+  const g = dryPlaces(); if (!g.length) return '';
+  const left = g.filter(x => x.left.length).length;
+  return list2('woda', 'Podlewanie', left, left ? '<button class="pill" data-act="waterall">Gotowe</button>' : '<span class="soft">Gotowe</span>',
+    `<p class="soft deszcz">${rainLine()}</p><ul class="tasks">${g.map(({ k, v, left: l }) => v.length === 1 ? wetRow(v[0]) : `<li class="grzadka"><label><input type="checkbox" data-bedwater="${esc(k)}" ${l.length ? '' : 'checked'}><span class="${l.length ? '' : 'done'}"><strong>${esc(k)}</strong><small>${esc(andList([...new Set(v.map(p => p.name))]))}</small></span></label><details data-wet="${esc(k)}" ${wetOpen.has(k) ? 'open' : ''}><summary>Wybierz rośliny</summary><ul class="tasks">${v.map(wetRow).join('')}</ul></details></li>`).join('')}</ul>`);
+}
+document.addEventListener('toggle', e => { const k = e.target.dataset?.wet; if (k !== undefined) wetOpen[e.target.open ? 'add' : 'delete'](k); }, true);
+// ---------- rośliny trujące ----------
+const HARM = { 3: 'Silnie trująca', 2: 'Trująca', 1: 'Może zaszkodzić zwierzętom', kot: 'Śmiertelnie groźna dla kotów' };
+function harmCard(id, mild = false) {
+  const t = TOXIC[id]; if (!t || (t[0] === 1) !== mild) return '';
+  return `<section class="trucizna ${t[0] === 1 ? 'lekka' : ''}"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 5l21 37H3z"/><path d="M24 19v11M24 35.500v.5"/></svg><div><h2>${HARM[t[0]]}</h2><p>${t[1]}</p><p class="soft">${t[0] === 1 ? 'Gdy zwierzę źle się poczuje po zjedzeniu rośliny, zadzwoń do weterynarza.' : 'Przy podejrzeniu zatrucia człowieka dzwoń pod 112, a zwierzęcia do weterynarza.'}</p></div></section>`;
+}
+const general = (m, y) => GENERAL[m].map((text, i) => ({ key: `d:${y}:ogolne:${m}:${i}`, text }));
+function jobsCard(m, skip = []) {
+  const y = yearOf(m), rest = t => !skip.includes(t.key), ts = tasksFor(m, y).filter(rest), gen = general(m, y).filter(rest);
   return list2('praca', `Prace w ${ML[m]}`, [...ts, ...gen].filter(t => !isDone(t.key)).length, '',
-    (ts.length ? spot('Przy roślinach') + `<ul class="tasks">${ts.map(taskRow).join('')}</ul>` : '') + spot('W całym ogrodzie') + `<ul class="tasks">${gen.map(taskRow).join('')}</ul>`);
+    (ts.length ? spot('Przy roślinach') + `<ul class="tasks">${ts.map(taskRow).join('')}</ul>` : '') + (gen.length ? spot('W całym ogrodzie') + `<ul class="tasks">${gen.map(taskRow).join('')}</ul>` : ''));
 }
 const stripOf = ps => `<div class="strip">${ps.map(p => `<a href="#/roslina/${esc(p.id)}">${picture(p)}<span>${esc(p.name)}</span></a>`).join('')}</div>`;
-// Powitanie z widokiem ogrodu i jednym zdaniem na dziś.
 const andList = (a, n = 2) => a.length <= n + 1 ? a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} i ${a.at(-1)}` : `${a.slice(0, n).join(', ')} i jeszcze ${a.length - n} ${plural(a.length - n, 'roślina', 'rośliny', 'roślin')}`;
-function hello(ps) {
-  const d = new Date(), h = d.getHours(), now = d.getMonth() + 1, in_ = m => ps.filter(p => (p.bloom || []).includes(m)).map(p => p.name), b = in_(now), w = thirsty().filter(p => p.watered !== today()).length, next = ALL.map(i => (now - 1 + i) % 12 + 1).find(m => in_(m).length), pic = Mapa.front();
-  const line = b.length ? `Dziś kwitnie: ${andList(b)}.` : w ? `${w} ${plural(w, 'roślina czeka', 'rośliny czekają', 'roślin czeka')} dziś na wodę.` : next ? `Ogród odpoczywa. W ${ML[next]} zakwitnie: ${andList(in_(next))}.` : 'Miłego dnia w ogrodzie.';
-  return `<section class="witaj">${pic}<div><h2>${h >= 18 || h < 4 ? 'Dobry wieczór' : 'Dzień dobry'}</h2><p>${esc(line)}</p>${Mapa.is() ? '' : '<a class="btn small" href="#/plan" data-act="mapshow">Narysuj mapę ogrodu</a>'}</div></section>`;
+
+// ---------- karta dnia ----------
+// Najwyżej trzy prace na dziś. Zrobione dziś zostają do jutra, więc lista nie rośnie w miarę odhaczania.
+const doneToday = k => { const i = items.get(k); return isDone(k) && new Date(i.updated).toDateString() === new Date().toDateString(); };
+const weight = t => (t.own ? 9 : 0) + (t.last ? 3 : 0) - (t.rep ? 1 : 0) + (/okryj|osłoń|gąsienic|przymroz/i.test(t.text) ? 3 : 0) + (/przytnij|zetnij|wytnij|wyłam|posadź/i.test(t.text) ? 1 : 0) + Math.min(t.n || 0, 3) * .3;
+function topJobs() {
+  const m = new Date().getMonth() + 1, y = yearOf(m), open = t => !isDone(t.key) || doneToday(t.key), dry = dryPlaces(), out = [], who = new Set();
+  if (dry.length) out.push({ water: dry, done: dry.every(x => !x.left.length) });
+  for (const t of [...tasksFor(m, y).filter(open).sort((a, b) => weight(b) - weight(a)), ...general(m, y).filter(open)]) {
+    if (out.length > 2) break; const k = t.own ? '' : t.p?.species; if (k && who.has(k)) continue; if (k) who.add(k); out.push({ ...t, done: isDone(t.key) });
+  }
+  return out;
+}
+// Roślina dnia: co dzień inna z tych, które teraz kwitną. Zimą ta, która zakwitnie pierwsza.
+function plantOfDay(ps) {
+  const d = new Date(), now = d.getMonth() + 1, m = ALL.map(i => (now - 1 + i - 1) % 12 + 1).find(m => ps.some(p => (p.bloom || []).includes(m))); if (!m) return null;
+  let l = ps.filter(p => p.bloom.includes(m)); for (const f of [p => !['trawa', 'iglak', 'trawnik'].includes(p.group), p => p.photo || engraving(p.species)]) { const x = l.filter(f); if (x.length) l = x; }
+  const by = new Map(); for (const p of l) { const k = p.species || p.id; by.set(k, [...(by.get(k) || []), p]); }
+  const n = Math.floor((d - d.getTimezoneOffset() * 6e4) / 864e5), g = [...by.values()][n % by.size]; return { p: g[Math.floor(n / by.size) % g.length], m, now: m === now };
+}
+function dayCard(ps, jobs) {
+  const d = new Date(), h = d.getHours(), x = plantOfDay(ps), p = x?.p || ps[0], all = jobs.length && jobs.every(t => t.done);
+  const pic = p.photo ? `<img data-photo="${esc(p.photo)}" alt="">` : engraving(p.species) ? `<img class="ryc" src="ryciny/${p.species}.jpg" alt="">` : model(p) || art(p.group, p.color);
+  const row = t => t.water ? `<li><label><input type="checkbox" data-waterday ${t.done ? 'checked' : ''}><span class="${t.done ? 'done' : ''}"><strong>Podlej, jeśli ziemia jest sucha</strong>${esc(t.water.length > 2 ? `${t.water.length} ${plural(t.water.length, 'miejsce', 'miejsca', 'miejsc')}` : t.water.map(w => w.k).join(' i '))}</span></label></li>` : taskRow({ ...t, p: null, who: t.n > 2 ? species(t.p.species).name : t.who });
+  return `<section class="dzien"><a class="okaz ${p.photo || engraving(p.species) ? '' : 'maly'}" href="#/roslina/${esc(p.id)}">${pic}<span class="podpis"><small>${!x ? 'W Twoim ogrodzie' : x.now ? 'Dziś kwitnie' : `Ogród odpoczywa. W ${ML[x.m]} zakwitnie`}</small><strong>${esc(p.name)}</strong>${p.place ? `<span>${esc(p.place)}</span>` : ''}</span></a>
+    <div class="nadzis"><p class="data">${h >= 18 || h < 4 ? 'Dobry wieczór' : 'Dzień dobry'}, dziś ${d.toLocaleDateString('pl', { weekday: 'long', day: 'numeric', month: 'long' })}</p>${alertCard()}<ul class="tasks">${jobs.map(row).join('')}</ul>${all ? '<p class="dosc">Na dziś wystarczy. Miłego dnia w ogrodzie!</p>' : ''}${walkButton()}</div></section>`;
+}
+let moreOpen = false; document.addEventListener('toggle', e => { if (e.target.classList?.contains('reszta') && !e.target.classList.contains('tabela')) moreOpen = e.target.open; }, true);
+// ---------- spacer ----------
+// Prace z całego ogrodu ułożone w trasę: rabata po rabacie. Kolejność i odhaczenia są pamiętane do końca dnia.
+let walk = null;
+const walkSave = () => { try { localStorage.setItem('spacer', JSON.stringify(walk)); } catch { /* bez zapisu */ } };
+function walkStops() {
+  const now = new Date().getMonth() + 1, tasks = tasksFor(now, yearOf(now)), wet = new Set(thirsty().map(p => p.id)), on = Mapa.stops(), used = new Set(on.flatMap(s => s.ps.map(p => p.id))), rest = new Map();
+  for (const p of plants()) if (!used.has(p.id)) { const k = p.place || 'Ogród'; rest.set(k, [...(rest.get(k) || []), p]); }
+  return [...on, ...[...rest].map(([k, ps]) => ({ id: 'm:' + k, name: k, ps }))].map(s => { const has = t => s.ps.filter(p => t.own ? p.id === t.p?.id : !p.quiet && p.species === t.p?.species);
+    return { ...s, water: s.ps.filter(p => wet.has(p.id)), ts: tasks.map(t => ({ ...t, here: has(t) })).filter(t => t.here.length).sort((a, b) => weight(b) - weight(a)) }; }).filter(s => s.ts.length + s.water.length);
+}
+const tickOf = (s, t) => s.id + '|' + t.key, walkDone = (s, t) => isDone(t.key) || walk.tick.includes(tickOf(s, t)), walkLeft = s => s.ts.filter(t => !walkDone(s, t)).length + (s.water.some(p => p.watered !== today()) ? 1 : 0);
+function walkNow() {
+  const all = walkStops(); if (!walk) { try { walk = JSON.parse(localStorage.getItem('spacer')); } catch { /* od nowa */ } }
+  if (!walk || walk.d !== today() || !Array.isArray(walk.ids) || !Array.isArray(walk.tick)) walk = { d: today(), ids: [], i: 0, tick: [] };
+  if (all.some(s => !walk.ids.includes(s.id))) { const at = walk.ids[walk.i]; walk.ids = Mapa.route(all); walk.i = Math.max(0, walk.ids.indexOf(at)); }
+  return walk.ids.map(id => all.find(s => s.id === id)).filter(Boolean);
+}
+// Następny przystanek, na którym coś zostało. -1 to koniec trasy.
+const walkNext = (l, i) => l.findIndex((s, j) => j > i && walkLeft(s));
+function vWalk() {
+  const l = walkNow(), head = `<div class="bar2 flat"><a class="round" href="#/dzis" aria-label="Wróć do ekranu Dziś">‹</a><h1>Spacer</h1><span class="round none"></span></div>`; walkSave();
+  if (!l.length) return [head, empty('Dziś nie ma dokąd iść', 'Na rabatach nie czeka żadna praca. Można po prostu pooglądać kwiaty.', '<a class="btn main" href="#/dzis">Wróć</a>')];
+  const end = walk.i < 0, cur = end ? null : l[walk.i = Math.min(walk.i, l.length - 1)], open = l.filter(walkLeft);
+  const pins = l.map((s, i) => { const left = walkLeft(s); return s.x === undefined ? '' : `<button class="punkt ${left ? '' : 'ok'}" data-act="walkto" data-i="${i}" aria-pressed="${s === cur}" aria-label="Przystanek ${i + 1}: ${esc(s.name)}${left ? '' : ', gotowe'}" style="left:${(s.x / s.w * 100).toFixed(2)}%;top:${(s.y / s.h * 100).toFixed(2)}%">${left ? i + 1 : '✓'}</button>`; }).join('');
+  const row = t => { const d = walkDone(cur, t), rest = d && !isDone(t.key) ? l.filter(s => s !== cur && s.ts.some(x => x.key === t.key) && !walkDone(s, t)).map(s => s.name) : []; return `<li><label><input type="checkbox" data-walk="${esc(t.key)}" ${d ? 'checked' : ''}><span class="${d ? 'done' : ''}"><strong>${esc(andList([...new Set(t.here.map(p => p.name))]))}</strong>${esc(t.text)}</span></label>${rest.length ? `<small class="dalejw">Ta sama praca czeka jeszcze: ${esc(andList(rest))}</small>` : ''}</li>`; };
+  const wet = cur && cur.water.length ? `<li><label><input type="checkbox" data-walkwet ${cur.water.some(p => p.watered !== today()) ? '' : 'checked'}><span class="${cur.water.some(p => p.watered !== today()) ? '' : 'done'}"><strong>Podlej, jeśli ziemia jest sucha</strong>${esc(andList([...new Set(cur.water.map(p => p.name))]))}</span></label></li>` : '';
+  const m = new Date().getMonth() + 1, next = end ? -1 : walkNext(l, walk.i), top = cur ? cur.ts.slice(0, wet ? 2 : 3) : [], more = cur ? cur.ts.slice(top.length) : [];
+  const card = cur ? `<p class="ktory">Przystanek ${walk.i + 1} z ${l.length}</p><h2 tabindex="-1">${esc(cur.name)}</h2><ul class="tasks">${wet}${top.map(row).join('')}</ul>${more.length ? `<details class="wiecej" ${walkMore === cur.id ? 'open' : ''}><summary>Na tej rabacie jest jeszcze ${more.length}</summary><ul class="tasks">${more.map(row).join('')}</ul></details>` : ''}
+      <div class="krok">${walk.i ? '<button class="round" data-act="walkstep" data-d="-1" aria-label="Poprzedni przystanek">‹</button>' : ''}<button class="main" data-act="walkgo" data-i="${next}">${next < 0 ? 'Zakończ spacer' : 'Dalej: ' + esc(l[next].name)}</button></div>`
+    : `<h2 tabindex="-1">${open.length ? 'Koniec trasy' : 'Wszystko zrobione!'}</h2><p>${open.length ? `Nie wszystko trzeba zrobić naraz. Na później: ${esc(andList(open.map(s => s.name), 6))}.` : 'Cały ogród obejrzany. Teraz pora na herbatę.'}</p><h3>W całym ogrodzie</h3><ul class="tasks">${general(m, yearOf(m)).map(taskRow).join('')}</ul>
+      <div class="krok">${open.length ? `<button data-act="walkgo" data-i="${l.indexOf(open[0])}">Dokończ trasę</button>` : ''}<a class="btn main" href="#/dzis">Zakończ</a></div>`;
+  return [head, `<div class="spacer">${Mapa.ground(l.filter(s => s.x !== undefined), end ? l.length : walk.i, pins)}<section class="przystanek ${end ? 'koniec' : ''}">${card}</section></div>`];
+}
+let walkMore = '';
+document.addEventListener('toggle', e => { if (e.target.matches?.('.przystanek .wiecej')) walkMore = e.target.open ? walk.ids[walk.i] : ''; }, true);
+function walkTo(i) { walkNow(); walk.i = i; walkMore = ''; walkSave(); render(); scrollTo(0, 0); $('.przystanek h2')?.focus({ preventScroll: true }); }
+// Praca przy gatunku, który rośnie na kilku rabatach, jest zrobiona dopiero po odhaczeniu na każdej z nich.
+async function walkTick(k, on) {
+  const l = walkNow(), cur = l[walk.i], same = l.filter(s => s.ts.some(t => t.key === k)), id = s => s.id + '|' + k, was = isDone(k);
+  if (on) walk.tick = [...new Set([...walk.tick, id(cur)])]; else walk.tick = [...new Set([...walk.tick, ...(was ? same.map(id) : [])])].filter(x => x !== id(cur));
+  walkSave(); if (on && same.every(s => walk.tick.includes(id(s)))) await save({ id: k, type: 'done' }); else if (!on && was) await save({ id: k, type: 'done', deleted: true });
+}
+function walkButton() { const l = walkStops(); walkNow(); const n = l.filter(walkLeft).length; return n < 2 ? '' : `<a class="btn main spacerem" href="#/spacer">${walk.tick.length ? 'Wróć na spacer' : 'Zacznij spacer'}: ${n} ${plural(n, 'miejsce', 'miejsca', 'miejsc')}</a>`; }
+
+function gardenCard() {
+  const pic = Mapa.front(); if (Mapa.is() && !pic) return '';
+  return `<section class="witaj">${pic}<div><h2>Cały ogród</h2>${Mapa.is() ? '<p>Dotknij widoku, aby otworzyć mapę.</p>' : '<p>Zobacz swoje rabaty na jednej mapie.</p><a class="btn small" href="#/plan" data-act="mapshow">Narysuj mapę ogrodu</a>'}</div></section>`;
 }
 function vToday() {
-  const now = new Date().getMonth() + 1, ps = plants(), top = (ps.length ? hello(ps) : '') + seg('when', when, [['dzis', 'Dziś'], ['dalej', 'Nadchodzące']], 'Zakres prac');
+  const now = new Date().getMonth() + 1, ps = plants(), top = seg('when', when, [['dzis', 'Dziś'], ['dalej', 'Nadchodzące']], 'Zakres prac');
   const bloom = m => ps.filter(p => (p.bloom || []).includes(m));
   if (when === 'dalej') {
     const b = bloom(month), order = ALL.map((_, i) => (now - 1 + i) % 12 + 1);
@@ -253,10 +350,10 @@ function vToday() {
       return `<button data-act="month" data-m="${m}" aria-pressed="${m === month}" aria-label="${M[m]}, kwitnie: ${c.length}">${c.length > 7 ? `<small>+${c.length - 7}</small>` : ''}${c.slice(0, 7).map(p => `<i style="background:${esc(p.color)}"></i>`).join('')}<b>${MS[m]}</b></button>`; }).join('')}</div><p class="soft">Każdy płatek to kwitnąca roślina. Dotknij miesiąca, aby zobaczyć prace.</p></section>
       ${jobsCard(month)}${b.length ? `<section><h2>Kwitnie w ${ML[month]}</h2>${stripOf(b)}</section>` : ''}`];
   }
-  const b = bloom(now);
-  return [garden('dzis'), `${top}${sunLine()}${alertCard()}
+  const b = bloom(now), jobs = ps.length ? topJobs() : [], skip = jobs.map(t => t.key), more = ps.length ? [...tasksFor(now, yearOf(now)), ...general(now, yearOf(now))].filter(t => !skip.includes(t.key) && !isDone(t.key)).length : 0;
+  return [garden('dzis'), `${ps.length ? dayCard(ps, jobs) : alertCard()}
   ${ps.length ? '' : empty('Zacznij od swoich roślin', 'Dodaj rośliny, które rosną w ogrodzie, a tutaj pojawią się prace właśnie dla nich.', '<button class="main" data-act="plant">Dodaj roślinę</button><button data-act="demo">Pokaż przykład</button>') + `<section><h2>Wybierz z rycin</h2><div class="strip">${CATALOG.filter(x => engraving(x.id)).map(card).join('')}</div></section>`}
-  ${waterCard()}${jobsCard(now)}${copyCard()}${ps.length ? `<section><h2>${b.length ? 'Teraz kwitnie' : 'W Twoim ogrodzie'}</h2>${stripOf(b.length ? b : ps)}</section>` : ''}`];
+  ${ps.length && !more && !dryPlaces().length ? '' : ps.length ? `<details class="reszta" ${moreOpen ? 'open' : ''}><summary>Pozostałe prace <small>${more}</small></summary><div>${waterCard()}${jobsCard(now, skip)}</div></details>` : jobsCard(now)}${ps.length ? '<button class="dalej" data-act="when" data-k="dalej">Co czeka w kolejnych miesiącach</button>' : ''}${copyCard()}${ps.length ? gardenCard() : ''}${sunLine()}${ps.length ? `<section><div class="head"><h2>${b.length ? 'Teraz kwitnie' : 'W Twoim ogrodzie'}</h2><a class="btn small" href="#/plan" data-act="wheelshow">Koło roku</a></div>${stripOf(b.length ? b : ps)}</section>` : ''}`];
 }
 
 const plantCard = p => `<a class="kafel" href="#/roslina/${esc(p.id)}">${p.sick ? '<em class="sick">Wymaga uwagi</em>' : ''}${picture(p)}<span>${esc(p.name)}</span></a>`;
@@ -264,19 +361,19 @@ const fits = s => s.toLocaleLowerCase('pl').includes(filter.trim().toLocaleLower
 // Rośliny są zebrane według miejsc. Długa lista zaczyna się zwinięta, a wyszukiwanie i filtr rozwijają znalezione miejsca.
 const KINDS_PL = { krzew: 'Krzewy', roza: 'Róże', bylina: 'Byliny', trawa: 'Trawy', cebulowe: 'Cebulowe', pnacze: 'Pnącza', drzewo: 'Drzewa', iglak: 'Iglaki', trawnik: 'Trawnik' };
 let only = ''; const opened = new Set(), wideOpen = () => !!filter.trim() || !!only || plants().length <= 24;
-const inKind = p => !only || (only === 'kwitnie' ? (p.bloom || []).includes(new Date().getMonth() + 1) : only === 'uwaga' ? !!p.sick : p.group === only);
+const inKind = p => !only || (only === 'kwitnie' ? (p.bloom || []).includes(new Date().getMonth() + 1) : only === 'uwaga' ? !!p.sick : only === 'trujace' ? !!TOXIC[p.species] : p.group === only);
 function plantGrid() {
   const ps = plants().filter(p => inKind(p) && fits(`${p.name} ${p.place || ''} ${GROUPS[p.group] || ''} ${species(p.species)?.name || ''}`)); if (!ps.length) return `<p>${only === 'kwitnie' && !filter.trim() ? `W ${ML[new Date().getMonth() + 1]} nic nie kwitnie.` : 'Żadna roślina nie pasuje do wyszukiwania.'}</p>`;
   const by = new Map(), bed = new Set(beds().map(b => b.name)), all = wideOpen(); for (const p of ps) { const k = p.place || ''; by.set(k, [...(by.get(k) || []), p]); }
   return [...by].sort(([a], [b]) => !a - !b || bed.has(b) - bed.has(a) || a.localeCompare(b, 'pl')).map(([k, v]) => { const pics = [...v].sort((a, b) => !!(b.photo || engraving(b.species)) - !!(a.photo || engraving(a.species))).slice(0, 3); return `<details class="miejsce" data-k="${esc(k)}" ${all || opened.has(k) ? 'open' : ''}><summary><span class="stos">${pics.map(ava).join('')}</span><span><strong>${esc(k || 'Bez miejsca')}</strong><small>${v.length} ${plural(v.length, 'roślina', 'rośliny', 'roślin')}</small></span></summary><div class="siatka">${v.map(plantCard).join('')}</div></details>`; }).join('');
 }
 document.addEventListener('toggle', e => { const d = e.target; if (!d.classList?.contains('miejsce') || wideOpen()) return; if (d.open) opened.add(d.dataset.k); else opened.delete(d.dataset.k); }, true);
-const sieve = ps => { const now = new Date().getMonth() + 1, opts = [['', 'Wszystkie'], ['kwitnie', 'Kwitnie teraz'], ...(ps.some(p => p.sick) ? [['uwaga', 'Wymaga uwagi']] : []), ...Object.entries(KINDS_PL).filter(([g]) => ps.some(p => p.group === g))]; if (!opts.some(o => o[0] === only)) only = ''; return `<div class="rzad filtry" role="group" aria-label="Pokaż rośliny">${opts.map(([k, n]) => { const c = !k ? ps.length : k === 'kwitnie' ? ps.filter(p => (p.bloom || []).includes(now)).length : k === 'uwaga' ? ps.filter(p => p.sick).length : ps.filter(p => p.group === k).length; return `<button class="small" data-act="only" data-k="${k}" aria-pressed="${k === only}">${n} <small>${c}</small></button>`; }).join('')}</div>`; };
+const sieve = ps => { const now = new Date().getMonth() + 1, opts = [['', 'Wszystkie'], ['kwitnie', 'Kwitnie teraz'], ...(ps.some(p => p.sick) ? [['uwaga', 'Wymaga uwagi']] : []), ...(ps.some(p => TOXIC[p.species]) ? [['trujace', 'Trujące']] : []), ...Object.entries(KINDS_PL).filter(([g]) => ps.some(p => p.group === g))]; if (!opts.some(o => o[0] === only)) only = ''; return `<div class="rzad filtry" role="group" aria-label="Pokaż rośliny">${opts.map(([k, n]) => { const c = !k ? ps.length : k === 'kwitnie' ? ps.filter(p => (p.bloom || []).includes(now)).length : k === 'uwaga' ? ps.filter(p => p.sick).length : k === 'trujace' ? ps.filter(p => TOXIC[p.species]).length : ps.filter(p => p.group === k).length; return `<button class="small" data-act="only" data-k="${k}" aria-pressed="${k === only}">${n} <small>${c}</small></button>`; }).join('')}</div>`; };
 const exploreGrid = () => Object.entries(GROUPS).map(([g, n]) => { const c = CATALOG.filter(x => x.group === g && fits(`${x.name} ${x.latin} ${n}`)).sort(byName); return c.length ? `<section><h2>${n}</h2><div class="gallery">${c.map(card).join('')}</div></section>` : ''; }).join('') || '<p>Nie ma takiego gatunku na liście. Możesz dodać roślinę ręcznie przyciskiem plus.</p>';
 const search = ph => `<input type="search" id="q" placeholder="${ph}" aria-label="${ph}" value="${esc(filter)}">`;
 function vPlants() {
   const ps = plants();
-  return [garden('rosliny'), ps.length ? `${search('Szukaj po nazwie lub miejscu')}${sieve(ps)}<div class="miejsca" id="grid">${plantGrid()}</div><div><a class="btn" href="#/etykiety">Etykiety z kodem QR</a></div>`
+  return [garden('rosliny'), ps.length ? `<a class="dozielnika" href="#/zielnik"><span class="stosik" aria-hidden="true">${sheets().filter(g => engraving(g.k)).slice(0, 3).map(g => `<img src="ryciny/${g.k}.jpg" alt="">`).join('')}</span><span><strong>Zielnik</strong>${sheets().length} ${plural(sheets().length, 'strona', 'strony', 'stron')} z Twojego ogrodu</span></a>${search('Szukaj po nazwie lub miejscu')}${sieve(ps)}<div class="miejsca" id="grid">${plantGrid()}</div><div><a class="btn" href="#/etykiety">Etykiety z kodem QR</a></div>`
     : empty('Jeszcze pusto', 'Wybierz gatunek z listy, a wymagania, kwitnienie i prace uzupełnią się same.', '<a class="btn main" href="#/odkrywaj">Wybierz z rycin</a><button data-act="demo">Pokaż przykład</button>')];
 }
 const vExplore = () => [title('Odkrywaj'), `<button class="scan" data-act="identify"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V4h4M17 4h4v4M21 16v4h-4M7 20H3v-4M12 17v-6M12 13c-3 0-4-2-4-4 3 0 4 2 4 4zM12 11c0-2 1-4 4-4 0 3-2 4-4 4z"/></svg><span><strong>Rozpoznaj roślinę</strong>Zrób zdjęcie i sprawdź, co rośnie w ogrodzie</span></button>${search('Szukaj gatunku')}<div id="grid" class="stack">${exploreGrid()}</div>`];
@@ -322,8 +419,8 @@ function assistant(p, s) {
 function vSpecies(id) {
   const s = species(id); if (!s) return [title('Odkrywaj'), empty('Nie ma takiego gatunku', 'Wróć do listy i wybierz inny.', '<a class="btn" href="#/odkrywaj">Wróć</a>')];
   const mine = plants().filter(p => p.species === id);
-  return [hero({ species: id, group: s.group, color: s.color }, s.name, s.latin, '#/odkrywaj', ''), `<section><h2 class="lead">${ico('kalendarz')}Kalendarz prac</h2>${schedule(s.tasks)}</section>${planting(id)}${bloomBar(s.bloom, s.color)}
-  ${facts([['Rodzaj', GROUPS[s.group]], ['Światło', s.light], ['Woda', `${s.water} potrzeby`], ['Podlewanie', `orientacyjnie ${inDays(WATER[s.water])} bez deszczu`]])}
+  return [hero({ species: id, group: s.group, color: s.color }, s.name, s.latin, '#/odkrywaj', ''), `${harmCard(id)}<section><h2 class="lead">${ico('kalendarz')}Kalendarz prac</h2>${schedule(s.tasks)}</section>${harmCard(id, true)}${planting(id)}${bloomBar(s.bloom, s.color)}
+  ${facts([['Rodzaj', GROUPS[s.group]], ['Światło', s.light], ['Woda', `${s.water} potrzeby`], ['Podlewanie', EARLY.includes(id) ? 'zwykle wystarcza wiosenna wilgoć' : `młoda ${inDays(WATER[s.water])}, starsza ${inDays(CALM[s.water])}, gdy nie pada`]])}
   ${mine.length ? `<section><h2>W Twoim ogrodzie</h2>${stripOf(mine)}</section>` : ''}${channels(s.name)}<div class="dock"><button class="main" data-act="quick" data-id="${id}">Dodaj do ogrodu</button></div>`];
 }
 
@@ -335,17 +432,66 @@ function vPlant(id) {
   const s = species(p.species), es = journal().filter(e => e.plant === id), fs = list('film').filter(f => f.plant === id), own = list('task').filter(t => t.plant === id), n = everyOf(p), d = daysTo(p), bad = PROBLEMS[p.sick];
   const rows = [...(s?.tasks || []).map(([ms, t]) => [ms, t]), ...own.map(t => [t.months, t.text, t.id])];
   const T = {
-    opieka: () => `<section>${row('woda', 'Podlewanie', !n ? 'Wyłączone' : !wet() ? `${inDays(n)}, od kwietnia do października` : p.watered === today() ? 'Dziś podlane' : d <= 0 ? 'Sprawdź dziś ziemię' : `Za ${d} ${d === 1 ? 'dzień' : 'dni'}`, sw('water', p, n > 0, 'Przypominaj o podlewaniu'))}
-      ${n ? `<div class="two"><label class="f">Jak często<select data-every="${esc(id)}">${[...new Set([1, 2, 3, 4, 5, 7, 10, 14, 21, n])].sort((a, b) => a - b).map(x => `<option value="${x}" ${x === n ? 'selected' : ''}>${inDays(x)}</option>`).join('')}</select></label><button data-act="calc" data-id="${esc(id)}">${p.dose ? esc(p.dose) : 'Ile wody?'}</button></div>` : ''}
+    opieka: () => `${harmCard(p.species)}<section>${row('woda', 'Podlewanie', !n ? ownTime(p) ? 'Wyłączone' : EARLY.includes(p.species) ? 'Wystarcza wiosenna wilgoć' : 'Wyłączone' : !waterTime(p) ? `${inDays(n)}, ${often(p) ? 'od kwietnia do października' : 'od maja do września'}` : p.watered === today() ? 'Dziś podlane' : d <= 0 ? 'Sprawdź dziś ziemię' : `Za ${d} ${d === 1 ? 'dzień' : 'dni'}`, sw('water', p, n > 0, 'Przypominaj o podlewaniu'))}
+      ${n ? `<div class="two"><label class="f">Jak często<select data-every="${esc(id)}">${autoOf(p) ? `<option value="">Samo dobiera: ${inDays(autoOf(p))}</option>` : ''}${[...new Set([1, 2, 3, 4, 5, 7, 10, 14, 21, 28, n])].sort((a, b) => a - b).map(x => `<option value="${x}" ${ownTime(p) && x === n ? 'selected' : ''}>${inDays(x)}</option>`).join('')}</select></label><button data-act="calc" data-id="${esc(id)}">${p.dose ? esc(p.dose) : 'Ile wody?'}</button></div><p class="soft">${ownTime(p) ? 'Twój własny odstęp. Deszcz go nie zmienia, więc pasuje do donic.' : young(p) ? 'Młoda roślina: przez dwa lata od posadzenia potrzebuje regularnej wody. Porządny deszcz się liczy.' : `Zadomowiona roślina potrzebuje wody tylko w suszę.${p.planted ? '' : ' Jeśli rośnie krócej niż dwa lata, wpisz w edycji datę posadzenia.'}`}</p>` : ''}
       ${s ? row('praca', 'Prace sezonowe', p.quiet ? 'Nie pokazuj ich na liście' : 'Pojawiają się na liście „Do zrobienia”', sw('quiet', p, !p.quiet, 'Pokazuj prace sezonowe')) : ''}</section>
-      <section><div class="head"><h2 class="lead">${ico('kalendarz')}Kalendarz prac</h2><button class="small" data-act="task" data-plant="${esc(id)}">Dodaj pracę</button></div>${rows.length ? schedule(rows) : '<p class="soft">Dla tej rośliny nie ma gotowych prac. Dodaj własne.</p>'}</section>${planting(p.species)}`,
+      <section><div class="head"><h2 class="lead">${ico('kalendarz')}Kalendarz prac</h2><button class="small" data-act="task" data-plant="${esc(id)}">Dodaj pracę</button></div>${rows.length ? schedule(rows) : '<p class="soft">Dla tej rośliny nie ma gotowych prac. Dodaj własne.</p>'}</section>${harmCard(p.species, true)}${planting(p.species)}`,
     zdrowie: () => bad ? `<section class="diag"><em class="sick">Rozpoznanie</em><h2>${bad[0]}</h2><p>${bad[1]}</p><h3>Co zrobić</h3><p>${bad[2]}</p><button data-act="diag" data-id="${esc(id)}" data-k="">Usuń rozpoznanie</button></section>`
       : assistant(p, s),
     dziennik: () => `<section><div class="head"><h2>Dziennik rośliny</h2><button class="small" data-act="entry" data-plant="${esc(id)}">Dodaj wpis</button></div><button class="main" data-act="snap" data-plant="${esc(id)}">${ico('aparat')}Zrób zdjęcie</button>${compare(es)}${es.length ? [...es].reverse().map(entryCard).join('') : '<p class="soft">Zrób pierwsze zdjęcie. Za rok porównasz, jak roślina urosła.</p>'}</section>`,
     opis: () => `${facts([['Gatunek', s?.name], ['Rodzaj', GROUPS[p.group]], ['Miejsce', p.place], ['Posadzona', fmt(p.planted)], ['Skąd', p.source], ['Światło', s?.light], ['Woda', s && s.water + ' potrzeby'], ['Ziemia', PLANTING[p.species]?.[2]]])}${p.notes ? `<section class="card"><h2>Notatki</h2><p class="text">${esc(p.notes)}</p></section>` : ''}${bloomBar(p.bloom, p.color)}${channels(s ? s.name : p.name)}
-      <section><div class="head"><h2>Zapisane filmy</h2><button class="small" data-act="film" data-plant="${esc(id)}">Dodaj film</button></div>${fs.length ? `<div class="films">${fs.map(filmCard).join('')}</div>` : '<p class="soft">Nie ma jeszcze filmów przypiętych do tej rośliny.</p>'}</section><div class="row"><a class="btn" href="#/etykiety/${esc(id)}">Etykieta z kodem QR</a><button class="danger" data-act="del" data-id="${esc(id)}" data-what="roślinę „${esc(p.name)}”">Usuń roślinę</button></div>`,
+      <section><div class="head"><h2>Zapisane filmy</h2><button class="small" data-act="film" data-plant="${esc(id)}">Dodaj film</button></div>${fs.length ? `<div class="films">${fs.map(filmCard).join('')}</div>` : '<p class="soft">Nie ma jeszcze filmów przypiętych do tej rośliny.</p>'}</section><div class="row"><a class="btn" href="#/zielnik/${esc(p.species || p.id)}">Strona w zielniku</a><a class="btn" href="#/etykiety/${esc(id)}">Etykieta z kodem QR</a><button class="danger" data-act="del" data-id="${esc(id)}" data-what="roślinę „${esc(p.name)}”">Usuń roślinę</button></div>`,
   };
   return [hero(p, p.name, s ? s.latin || s.name : GROUPS[p.group], '#/rosliny', `<span class="dwa"><button class="round" data-act="snap" data-plant="${esc(id)}" aria-label="Zrób zdjęcie do dziennika">${ico('aparat')}</button><button class="ghost" data-act="plant" data-id="${esc(id)}">Edytuj</button></span>`, bad ? '<em class="sick">Wymaga uwagi</em>' : ''), seg('tab', tab, [['opieka', 'Opieka'], ['zdrowie', 'Zdrowie'], ['dziennik', 'Dziennik'], ['opis', 'Opis']], 'Część karty rośliny') + T[tab]()];
+}
+
+// ---------- zielnik ----------
+// Jedna strona to jeden gatunek z ogrodu: okaz, etykieta i notatki pisane ręką.
+const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+const sheetName = g => g.v.length === 1 ? g.v[0].name : species(g.k)?.name || g.v[0].name;
+function sheets() { const by = new Map(); for (const p of plants()) { const k = p.species || p.id; by.set(k, [...(by.get(k) || []), p]); } return [...by].map(([k, v]) => ({ k, v })).sort((a, b) => sheetName(a).localeCompare(sheetName(b), 'pl')); }
+// Techniczne dopiski o tym, skąd jest nazwa, zostają na karcie rośliny. W zielniku są tylko prawdziwe notatki.
+const TECH = /Rozpoznane ze zdjęcia przez Pl@ntNet:[^\n]*|Gatunek rozpoznany ze zdjęcia\.|Warto sprawdzić z etykietą\.|Nazwa odczytana z etykiety na zdjęciu(, warto sprawdzić)?\.|Odmiany nie (da się odczytać z etykiety|widać na zdjęciach)\.|Etykieta (na zdjęciu jest )?słabo czytelna\.|Sprawdź nazwę( odmiany)?\./g;
+const handNote = p => String(p.notes || '').replace(TECH, '').replace(/ {2,}/g, ' ').trim();
+function sheetHtml(g) {
+  const s = species(g.k), q = PLANTING[g.k], shot = g.v.find(p => p.photo), p = shot || g.v[0], notes = g.v.filter(handNote), places = [...new Set(g.v.map(x => x.place).filter(Boolean))], ms = ALL.filter(m => g.v.some(x => (x.bloom || []).includes(m))), t = TOXIC[g.k]?.[0], since = g.v.map(x => x.planted).filter(Boolean).sort()[0];
+  const pic = shot ? `<img class="odbitka" data-photo="${esc(p.photo)}" alt="${esc(p.name)}">` : engraving(g.k) ? `<img class="ryc" src="ryciny/${g.k}.jpg" alt="Rycina: ${esc(s.name)}">` : model(p, esc(p.name)) || art(p.group, p.color);
+  const life = ms.length ? runsOf(ms).map(x => x.n > 11 ? 'cały rok' : x.n === 1 ? ROMAN[x.a] : `${ROMAN[x.a]}–${ROMAN[mod12(x.a + x.n - 1)]}`).join(', ') : '';
+  return `<article class="kartka" data-k="${esc(g.k)}"><div class="okazik">${pic}<i class="tasma"></i><i class="tasma"></i></div>
+    <button class="recznie ${notes.length ? '' : 'pusta'}" data-act="sheetnote" data-k="${esc(g.k)}" ${notes.length ? 'aria-label="Zmień notatkę"' : ''}>${notes.length ? notes.map(x => `<span>${g.v.length > 1 ? `<b>${esc(x.name)}:</b> ` : ''}${esc(handNote(x))}</span>`).join('') : 'Dopisz coś od siebie…'}</button>
+    <footer><div class="stemple">${life ? `<span class="stempel">kwitnie<b>${life}</b></span>` : ''}${t ? `<span class="stempel zly">${t === 'kot' ? 'groźna dla kotów' : t === 1 ? 'lekko trująca' : 'trująca'}</span>` : ''}</div>
+    <div class="etykieta"><h2>${esc(sheetName(g))}</h2>${s?.latin ? `<em>${esc(s.latin)}</em>` : ''}${places.length ? `<span>${esc(andList(places))}</span>` : ''}${since ? `<span>posadzona ${fmt(since)}</span>` : ''}${q?.[0] ? `<span>sadzić co ${q[0]}${q[1] && q[1] !== q[0] ? '–' + q[1] : ''} cm</span>` : ''}${s?.light ? `<span>${esc(s.light.toLowerCase())}</span>` : ''}</div></footer></article>`;
+}
+function sheetFoot(l, i) {
+  const g = l[i]; return `<div class="strony"><button class="round" data-act="sheet" data-d="-1" aria-label="Poprzednia strona">‹</button><label><span>Strona ${i + 1} z ${l.length}</span><select id="spis" aria-label="Spis roślin">${l.map((x, j) => `<option value="${j}" ${j === i ? 'selected' : ''}>${esc(sheetName(x))}</option>`).join('')}</select></label><button class="round" data-act="sheet" data-d="1" aria-label="Następna strona">›</button></div>
+    <div class="lista"><ul>${g.v.map(p => `<li><a href="#/roslina/${esc(p.id)}"><i style="background:${esc(p.color)}"></i><span>${esc(p.name)}${p.place ? `<em>${esc(p.place)}</em>` : ''}</span><small>Karta rośliny</small></a></li>`).join('')}</ul></div>`;
+}
+const sheetAt = l => { const k = location.hash.split('/')[2], i = l.findIndex(g => g.k === k); if (i >= 0) return i; const d = plantOfDay(plants())?.p; return Math.max(0, d ? l.findIndex(g => g.v.some(p => p.id === d.id)) : 0); };
+function vSheets() {
+  const l = sheets(), head = '<div class="bar2 flat"><a class="round" href="#/rosliny" aria-label="Wróć do roślin">‹</a><h1>Zielnik</h1><span class="round none"></span></div>';
+  if (!l.length) return [head, empty('Zielnik jest jeszcze pusty', 'Każda dodana roślina dostanie tu własną stronę.', '<button class="main" data-act="plant">Dodaj roślinę</button>')];
+  const i = sheetAt(l); return [head, `<div class="zielnik"><div class="tom">${sheetHtml(l[i])}</div><div class="podtom">${sheetFoot(l, i)}</div></div>`];
+}
+// Przewracanie: stara strona odchyla się przy grzbiecie, a pod nią leży już nowa. Wstecz odwrotnie.
+function sheetTo(j, dir) {
+  const l = sheets(), box = $('.tom'); if (!box || !l.length) return; j = (j + l.length) % l.length; box.querySelectorAll('.leci').forEach(e => e.remove());
+  const old = box.querySelector('.kartka'), tmp = document.createElement('div'); tmp.innerHTML = sheetHtml(l[j]); const now = tmp.firstElementChild; history.replaceState(history.state, '', '#/zielnik/' + l[j].k); box.append(now); hydrate(now);
+  $('.podtom').innerHTML = sheetFoot(l, j); if (!old) return; if (!moving()) return old.remove();
+  const top = dir > 0 ? old : now, turn = [{ transform: 'rotateY(0)', filter: 'brightness(1)' }, { transform: 'rotateY(-75deg)', filter: 'brightness(.86)', opacity: 1, offset: .7 }, { transform: 'rotateY(-105deg)', filter: 'brightness(.8)', opacity: 0 }]; if (dir < 0) turn.reverse(), turn[1].offset = .3;
+  old.classList.add('leci'); old.inert = true; top.style.zIndex = 2; const a = top.animate(turn, { duration: 520, easing: 'cubic-bezier(.4,.1,.4,1)' }); a.onfinish = a.oncancel = () => { old.remove(); now.style.zIndex = ''; };
+}
+const sheetGo = d => { const l = sheets(); sheetTo(sheetAt(l) + d, d); };
+let sheetTouch = null;
+document.addEventListener('pointerdown', e => { sheetTouch = e.isPrimary && !e.button && e.target.closest?.('.tom') ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null; });
+document.addEventListener('pointermove', e => { const t = sheetTouch; if (!t || t.id !== e.pointerId) return; const x = e.clientX - t.x; if (Math.abs(x) < 45 || Math.abs(x) < Math.abs(e.clientY - t.y) * 1.3) return; sheetTouch = null; swiped = Date.now(); sheetGo(x < 0 ? 1 : -1); });
+for (const k of ['pointerup', 'pointercancel']) document.addEventListener(k, () => { sheetTouch = null; });
+// Po przewróceniu palcem puszczenie nie otwiera notatki.
+let swiped = 0; document.addEventListener('click', e => { if (Date.now() - swiped < 500 && e.target.closest?.('.tom')) { e.preventDefault(); e.stopPropagation(); } }, true);
+document.addEventListener('dragstart', e => { if (e.target.closest?.('.tom')) e.preventDefault(); });
+document.addEventListener('keydown', e => { if (!$('.zielnik') || dlg.open || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || e.altKey || e.ctrlKey || e.metaKey) return; if (e.key === 'ArrowRight') sheetGo(1); else if (e.key === 'ArrowLeft') sheetGo(-1); });
+function noteForm(k) {
+  const g = sheets().find(x => x.k === k); if (!g) return; const p = g.v.find(handNote) || g.v[0];
+  open(`<form data-form="sheetnote"><h2>Notatka w zielniku</h2>${g.v.length > 1 ? `<label class="f">O której roślinie<select name="id" id="ktora">${g.v.map(x => `<option value="${esc(x.id)}" ${x === p ? 'selected' : ''}>${esc(x.name)}${x.place ? ', ' + esc(x.place) : ''}</option>`).join('')}</select></label>` : `<input type="hidden" name="id" value="${esc(p.id)}">`}<label class="f">Notatka<textarea name="notes" maxlength="3000" placeholder="Od kogo jest, jak pachnie, co się udało">${esc(p.notes)}</textarea></label><p class="soft">Ta sama notatka jest na karcie rośliny.</p>${buttons('Zapisz notatkę')}</form>`);
 }
 
 function compare(es) {
@@ -405,20 +551,22 @@ function vSettings() {
 function render(focus) {
   if (drag) return; const side = $('.bedwrap')?.scrollLeft || 0;
   const [, r = 'dzis', id] = location.hash.split('/');
-  const V = { dzis: vToday, rosliny: vPlants, roslina: () => vPlant(id), odkrywaj: vExplore, gatunek: () => vSpecies(id), plan: vPlan, rabata: () => vBed(id), zakupy: () => vShop(id), album: () => vAlbum(id), etykiety: () => vTags(id), dziennik: vJournal, filmy: vFilms, ustawienia: vSettings };
+  const V = { pory: () => vSeasons(id), zielnik: vSheets, spacer: vWalk, dzis: vToday, rosliny: vPlants, roslina: () => vPlant(id), odkrywaj: vExplore, gatunek: () => vSpecies(id), plan: vPlan, rabata: () => vBed(id), zakupy: () => vShop(id), album: () => vAlbum(id), etykiety: () => vTags(id), dziennik: vJournal, filmy: vFilms, ustawienia: vSettings };
   const v = $('#view'), h = $('#title'), [head, body] = (V[r] || vToday)(); document.body.classList.toggle('hero-on', head.startsWith('<div class="hero')); h.innerHTML = head; v.innerHTML = body; hydrate(h); hydrate(v); if (side && $('.bedwrap')) $('.bedwrap').scrollLeft = side;
   // Dotknięta roślina ma się przesuwać, a nie przewijać stronę.
   $('[data-bed]')?.addEventListener('touchstart', e => { if (e.target.closest('[data-spot]')) e.preventDefault(); }, { passive: false });
   document.body.classList.toggle('bed-on', r === 'rabata');
-  const on = { rosliny: 'dzis', roslina: 'dzis', gatunek: 'odkrywaj', rabata: 'plan', zakupy: 'plan', album: 'dziennik', etykiety: 'dzis' }[r] || (V[r] ? r : 'dzis');
+  const on = { pory: 'plan', zielnik: 'dzis', spacer: 'dzis', rosliny: 'dzis', roslina: 'dzis', gatunek: 'odkrywaj', rabata: 'plan', zakupy: 'plan', album: 'dziennik', etykiety: 'dzis' }[r] || (V[r] ? r : 'dzis');
   document.querySelectorAll('[data-nav]').forEach(a => a.dataset.nav === on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-  const now = new Date().getMonth() + 1, left = thirsty().filter(p => p.watered !== today()).length + tasksFor(now, yearOf(now)).filter(t => !isDone(t.key)).length, b = $('#left');
+  const now = new Date().getMonth() + 1, left = plants().length ? topJobs().filter(t => !t.done).length : 0, b = $('#left');
   b.textContent = left; b.hidden = !left;
   const c = config(); $('#brand').textContent = document.title = c.title;
   $('#wx').hidden = !c.city; document.body.classList.remove('w-dol'); $('#wx').textContent = !c.city ? '' : wx ? `${c.city}, ${SKY(wx.code)} ${wx.t > 0 ? '+' : ''}${wx.t}°C` : c.city;
   if (focus) { scrollTo(0, 0); v.focus({ preventScroll: true }); }
-  Ruch.after(focus, V[r] ? r : 'dzis'); Mapa.after();
+  Ruch.after(focus, V[r] ? r : 'dzis'); Mapa.after(); if ($('.rok')) wheelPaint(wheelM); if ($('.sezony')) seasonPaint();
 }
+// Kółko myszy przesuwa w bok paski, które nie mieszczą się na szerokość.
+document.addEventListener('wheel', e => { const r = e.target.closest?.('.rzad'); if (!r || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY) || r.scrollWidth - r.clientWidth < 4) return; e.preventDefault(); r.scrollLeft += Math.sign(e.deltaY) * Math.max(90, Math.abs(e.deltaY)); }, { passive: false });
 // Przycisk „+” chowa się przy przewijaniu w dół, a wraca przy ruchu w górę.
 let lastY = 0; addEventListener('scroll', () => { const y = Math.max(0, scrollY), d = y - lastY; if (Math.abs(d) < 8) return; document.body.classList.toggle('w-dol', d > 0 && y > 60); lastY = y; }, { passive: true });
 let tt; function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('on'), 3500); }
@@ -549,6 +697,7 @@ const SUBMIT = {
     if (!title) throw new Error('Nie udało się pobrać tytułu. Wpisz go ręcznie.');
     await save({ ...old, id: id || uid(), type: 'film', added: old.added || Date.now(), video, title, author, plant: d.get('plant'), note: d.get('note').trim() }); toast('Zapisano film');
   },
+  async sheetnote(f, d) { const p = items.get(d.get('id')); if (!p || p.deleted) throw new Error('Tej rośliny już nie ma.'); await save({ ...p, notes: d.get('notes').trim() }); toast('Zapisano notatkę'); },
   async task(f, d) {
     const months = d.getAll('m').map(Number); if (!months.length) throw new Error('Zaznacz co najmniej jeden miesiąc.');
     await save({ id: uid(), type: 'task', text: d.get('text').trim(), plant: d.get('plant'), months }); toast('Dodano pracę');
@@ -624,11 +773,11 @@ async function demo() {
 const ACT = {
   plant: d => plantForm(d.id), entry: d => entryForm(d.id, d.plant), film: d => filmForm(d.id, d.plant), task: d => taskForm(d.plant), close: () => dlg.close(),
   quick: async d => { const s = species(d.id); await save({ id: uid(), type: 'plant', species: s.id, name: s.name, place: '', group: s.group, color: s.color, bloom: s.bloom }); if (location.hash === '#/odkrywaj') render(); else location.hash = '#/rosliny'; toast(`Dodano: ${s.name}`); guard(true); },
-  when: d => { when = d.k; render(); $(`[data-k="${when}"]`).focus(); }, tab: d => { tab = d.k; part = ''; render(); $(`[data-k="${tab}"]`).focus({ preventScroll: true }); },
+  when: d => { when = d.k; render(); scrollTo(0, 0); $(`[data-act=when][data-k="${when}"]`)?.focus({ preventScroll: true }); }, tab: d => { tab = d.k; part = ''; render(); $(`[data-k="${tab}"]`).focus({ preventScroll: true }); },
   snap, add: () => open(`<div class="menu"><h2>Co dodać?</h2><button data-act="plant">${ico('ogrod')}Roślinę</button><button data-act="identify">${ico('skan')}Rozpoznaj roślinę ze zdjęcia</button><button data-act="entry">${ico('kalendarz')}Wpis do dziennika</button><button data-act="task">${ico('praca')}Własną pracę</button><button data-act="bed">${ico('miejsce')}Rabatę na planie</button><button data-act="film">${ico('film')}Film z YouTube</button><button class="close" data-act="close">Anuluj</button></div>`),
   identify: identifyForm, calc: d => calcForm(d.id), noalert: () => { localStorage.setItem('alert', today()); render(); },
   only: d => { only = d.k; document.querySelectorAll('[data-act=only]').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === only)); $('#grid').innerHTML = plantGrid(); hydrate($('#grid')); },
-  waterall: async () => { for (const p of thirsty()) if (p.watered !== today()) await setWater(p, true); render(); toast('Podlane'); },
+  waterall: async () => { await waterMany(thirsty(), true); render(); toast('Podlane'); },
   part: d => { part = part === d.k ? '' : d.k; render(); $('.part[data-k="' + d.k + '"]')?.focus({ preventScroll: true }); $('#odp')?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); },
   diag: async d => { part = ''; await save({ ...items.get(d.id), sick: d.k }); render(); },
   here: async () => {
@@ -664,10 +813,15 @@ document.addEventListener('change', async e => {
   if (t.dataset.done) { const k = t.dataset.done; try { await save(t.checked ? { id: k, type: 'done' } : { id: k, type: 'done', deleted: true }); } catch (x) { fail(x); } render(); document.querySelector(`[data-done="${CSS.escape(k)}"]`)?.focus(); }
   else if (t.dataset.got) { const b = items.get(t.dataset.id), k = t.dataset.got; try { await save({ ...b, got: t.checked ? [...(b.got || []), k] : (b.got || []).filter(x => x !== k) }); } catch (x) { fail(x); } render(); document.querySelector(`[data-got="${CSS.escape(k)}"]`)?.focus({ preventScroll: true }); }
   else if (t.dataset.tag) { const k = t.dataset.tag; if (t.checked) tagged.add(k); else tagged.delete(k); render(); document.querySelector(`[data-tag="${CSS.escape(k)}"]`)?.focus({ preventScroll: true }); }
+  else if (t.dataset.walk || t.dataset.walkwet !== undefined) { const k = t.dataset.walk; try { if (k) await walkTick(k, t.checked); else await waterMany(walkNow()[walk.i].water, t.checked); } catch (x) { fail(x); } render(); document.querySelector(k ? `[data-walk="${CSS.escape(k)}"]` : '[data-walkwet]')?.focus({ preventScroll: true }); }
+  else if (t.dataset.waterday !== undefined) { try { await waterMany(thirsty(), t.checked); } catch (x) { fail(x); } render(); $('[data-waterday]')?.focus(); }
+  else if (t.dataset.bedwater !== undefined) { const k = t.dataset.bedwater; try { await waterMany(dryPlaces().find(x => x.k === k)?.v || [], t.checked); } catch (x) { fail(x); } render(); document.querySelector(`[data-bedwater="${CSS.escape(k)}"]`)?.focus(); }
   else if (t.dataset.water) { try { await setWater(items.get(t.dataset.water), t.checked); } catch (x) { fail(x); } render(); document.querySelector(`[data-water="${CSS.escape(t.dataset.water)}"]`)?.focus(); }
-  else if (t.dataset.tog) { const p = items.get(t.dataset.id), k = t.dataset.tog; try { await save(k === 'water' ? { ...p, every: t.checked ? WATER[species(p.species)?.water] || 7 : 0 } : { ...p, quiet: !t.checked }); } catch (x) { fail(x); } render(); $(`[data-tog="${k}"]`)?.focus(); }
-  else if (t.dataset.every) { try { await save({ ...items.get(t.dataset.every), every: +t.value }); } catch (x) { fail(x); } render(); $('[data-every]')?.focus(); }
+  else if (t.dataset.tog) { const p = items.get(t.dataset.id), k = t.dataset.tog; try { await save(k === 'water' ? { ...p, every: !t.checked ? 0 : autoOf(p) ? undefined : 7 } : { ...p, quiet: !t.checked }); } catch (x) { fail(x); } render(); $(`[data-tog="${k}"]`)?.focus(); }
+  else if (t.dataset.every) { try { await save({ ...items.get(t.dataset.every), every: t.value ? +t.value : undefined }); } catch (x) { fail(x); } render(); $('[data-every]')?.focus(); }
   else if (t.name === 'idphoto') { idFile = t.files[0]; const n = $('#idnext'); n.hidden = !idFile; idRun++; $('#idres').innerHTML = ''; $('[data-act=idrun]')?.removeAttribute('disabled'); if (idFile) $('img', n).src = URL.createObjectURL(idFile); }
+  else if (t.id === 'spis') { const l = sheets(), i = sheetAt(l), j = +t.value; if (i !== j) sheetTo(j, j > i ? 1 : -1); $('#spis')?.focus({ preventScroll: true }); }
+  else if (t.id === 'ktora') t.form.notes.value = items.get(t.value)?.notes || '';
   else if (t.id === 'bplace') { bloomPlace = t.value; render(); $('#bplace').focus(); }
   else if (t.id === 'place') { placeFilter = t.value; render(); $('#place').focus(); }
   else if (t.name === 'species') {
@@ -837,10 +991,41 @@ function vBed(id) {
   ${s ? spotCard(b, s) : `<p class="say">${ss.length ? 'Przesuń roślinę palcem, a zobaczysz odległości w centymetrach. Dotknij jej numeru, aby poprawić nazwę albo zmienić liczbę sztuk.' : 'Rabata jest pusta. Dodaj pierwszą roślinę albo namaluj je w widoku 3D.'}</p>`}
   ${bad ? '<p class="soft">Czerwone kółka nachodzą na siebie, bo rośliny stoją za blisko. Wiosenne cebule mogą rosnąć między bylinami.</p>' : ''}
   <div class="row"><a class="btn main" href="#/rabata/${esc(id)}/3d" data-act="see3d">Maluj w 3D</a><button data-act="putform">Dodaj roślinę</button><button data-act="snap" data-bed="${esc(id)}">${ico('aparat')}Zrób zdjęcie</button>${ss.length ? `<a class="btn" href="#/zakupy/${esc(id)}">Lista zakupów</a>` : ''}</div>
+  ${ss.length ? `<a class="dopor" href="#/pory/${esc(id)}"><span aria-hidden="true"><i></i><i></i><i></i><i></i></span><span><strong>Cztery pory</strong>Ta rabata wiosną, latem, jesienią i zimą</span></a>` : ''}
   ${ss.length ? `<section><h2>Na tej rabacie</h2><div class="legend">${legend}</div></section><p class="soft">Kółko pokazuje najmniejszą zalecaną odległość dla gatunku. Duże odmiany potrzebują więcej miejsca.</p>` : ''}
   ${shots.length ? `<section><h2>Zdjęcia rabaty</h2><div class="strip">${shots.map(x => `<button class="klatka" data-act="photo" data-id="${esc(x.id)}" aria-label="Powiększ zdjęcie z ${fmt(x.date)}"><img data-photo="${esc(x.id)}" alt=""><span>${fmt(x.date)}</span></button>`).join('')}</div></section>` : ''}
   <div><button class="danger" data-act="del" data-id="${esc(id)}" data-what="rabatę „${esc(b.name)}” z planu">Usuń rabatę</button></div>`];
 }
+// ---------- cztery pory rabaty ----------
+// Ta sama rabata przez cały rok. Na początek widok 3D, a z czasem własne zdjęcia z dziennika.
+const SEASONS = [['wiosna', 'Wiosna', [3, 4, 5]], ['lato', 'Lato', [6, 7, 8]], ['jesien', 'Jesień', [9, 10, 11]], ['zima', 'Zima', [12, 1, 2]]], EVER = ['bukszpan', 'rozanecznik', 'wrzos', 'bergenia', 'barwinek', 'ostrokrzew', 'laurowisnia', 'mahonia'];
+const season = { bed: '', on: '', m: {}, real: {} };
+const bedPlants = b => { const ids = new Set(spotsOf(b).map(s => s.plant)), planned = spotsOf(b).map(who).filter(p => p.planned); return [...plants().filter(p => ids.has(p.id) || p.place === b.name), ...planned.map(p => ({ ...p, bloom: species(p.species)?.bloom || [] }))]; };
+const bedShots = (b, ms) => journal().filter(e => e.place === b.name && !e.plant && ms.includes(+String(e.date).slice(5, 7))).flatMap(e => (e.photos || []).map(id => ({ id, date: e.date }))).sort((a, c) => c.date.localeCompare(a.date));
+function seasonText(ps, m) {
+  const names = l => [...new Set(l.map(p => p.name))], on = names(ps.filter(p => (p.bloom || []).includes(m))); if (on.length) return `${on.length === 1 ? 'Kwitnie' : 'Kwitną'}: ${andList(on, 3)}.`;
+  const green = names(ps.filter(p => p.group === 'iglak' || EVER.includes(p.species))), grass = names(ps.filter(p => p.group === 'trawa'));
+  if ([12, 1, 2].includes(m)) return green.length ? `Zielone zostają: ${andList(green, 3)}.` : grass.length ? `Zimę zdobią trawy: ${andList(grass, 3)}.` : 'Rabata odpoczywa.';
+  if (m > 8 && grass.length) return `Kwiatów już nie ma, ale zdobią ją trawy: ${andList(grass, 3)}.`; return m < 6 ? 'Jeszcze nic nie kwitnie, rośliny dopiero ruszają.' : 'W tym miesiącu nic tu nie kwitnie.';
+}
+function vSeasons(id) {
+  const b = items.get(id); if (!b || b.deleted || b.type !== 'bed') return vBed(id); const now = new Date().getMonth() + 1, ps = bedPlants(b), count = m => ps.filter(p => (p.bloom || []).includes(m)).length;
+  if (season.bed !== id) Object.assign(season, { bed: id, on: SEASONS.find(s => s[2].includes(now))[0], m: {}, real: {} });
+  const head = `<div class="bar2 flat"><a class="round" href="#/rabata/${esc(id)}" aria-label="Wróć do rabaty">‹</a><h1>${esc(b.name)}</h1><span class="round none"></span></div>`;
+  if (!ps.length) return [head, empty('Najpierw posadź coś na rabacie', 'Wtedy zobaczysz tu, jak zmienia się przez cały rok.', `<a class="btn main" href="#/rabata/${esc(id)}">Wróć do rabaty</a>`)];
+  return [head, `<div class="sezony">${SEASONS.map(([k, name, ms]) => {
+    const on = season.on === k, m = season.m[k] ||= ms.includes(now) ? now : k === 'zima' ? 1 : [...ms].sort((x, y) => count(y) - count(x) || Math.abs(x - ms[1]) - Math.abs(y - ms[1]))[0], mine = bedShots(b, ms), show = mine.find(x => x.id === season.real[k]) || mine[0], real = show && season.real[k] !== '3d';
+    return `<section class="sezon ${k} ${on ? 'on' : ''}"><h2><button data-act="season" data-k="${k}" aria-expanded="${on}"><strong>${name}</strong><small>${on ? seasonText(ps, m) : count(m) ? `${M[m]}, kwitnie ${count(m)} ${plural(count(m), 'roślina', 'rośliny', 'roślin')}` : M[m]}</small></button></h2>
+      <div class="widok" data-act="season" data-k="${k}" data-m="${m}">${real ? `<img class="foto" data-photo="${esc(show.id)}" alt="${name}, zdjęcie z ${fmt(show.date)}">` : '<span class="czeka"></span>'}</div>
+      ${on ? `<div class="wybor"><div class="mies" role="group" aria-label="Miesiąc">${ms.map(x => `<button data-act="seasonm" data-k="${k}" data-m="${x}" aria-pressed="${!real && x === m}">${M[x]}</button>`).join('')}</div>${mine.length ? `<div class="rzad klisze">${mine.map(x => `<button data-act="seasonp" data-k="${k}" data-id="${esc(x.id)}" aria-pressed="${!!real && x === show}" aria-label="Zdjęcie z ${fmt(x.date)}"><img data-photo="${esc(x.id)}" alt=""><span>${fmt(x.date)}</span></button>`).join('')}</div>` : ''}${ms.includes(now) ? `<button class="small" data-act="snap" data-bed="${esc(id)}">${ico('aparat')}Zrób zdjęcie</button>` : mine.length ? '' : '<p class="soft">Tu trafią zdjęcia rabaty zrobione o tej porze roku.</p>'}</div>` : ''}</section>`; }).join('')}</div>`];
+}
+// Obrazki 3D dochodzą po kolei, najpierw otwarta pora.
+async function seasonPaint() {
+  const id = location.hash.split('/')[2], l = [...document.querySelectorAll('.sezon')].sort((a, b) => b.classList.contains('on') - a.classList.contains('on')).map(e => e.querySelector('.widok')).filter(e => !e.querySelector('.foto'));
+  for (const e of l) { const u = await Mapa.portrait(id, +e.dataset.m); if (!e.isConnected) return; if (u) e.innerHTML = `<img class="trzyde" src="${u}" alt="Rabata, ${M[+e.dataset.m]}">`; else if (items.get(id) && !e.querySelector('svg')) e.innerHTML = `<span class="plaska">${bedSvg(items.get(id))}</span>`; }
+}
+function seasonGo(d, k) { Object.assign(season, d); render(); document.querySelector(`.sezon [data-k="${k}"]${d.on ? '[aria-expanded]' : '[aria-pressed=true]'}`)?.focus({ preventScroll: true }); }
+
 function spotCard(b, s) {
   const p = who(s), c = clashes(b, s), d = Math.round(sizeOf(s)), tw = twins(b);
   return `<section class="card" id="wybrana"><div class="chosen">${ava(p)}<div><h2>${esc(p.name)}</h2><p class="soft">Numer ${numbers(b).get(keyOf(s))}${p.planned ? ', planowana' : ''}, zajmuje około ${d} cm</p></div></div>
@@ -968,6 +1153,59 @@ function vTags(id) {
   <p class="soft noprint">Karta otworzy się tylko na urządzeniu, na którym jest ten ogród. Po przeniesieniu danych kopią etykiety działają dalej. Papier ochroni laminat albo przezroczysta taśma.</p>`];
 }
 
+// ---------- koło roku ----------
+// Miesiące biegną w koło, każdy łuk to jeden gatunek. Wybrany miesiąc stoi zawsze na górze.
+const MG = ['', 'stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', 'lipca', 'sierpnia', 'września', 'października', 'listopada', 'grudnia'];
+let wheelM = 0, wheelR = 0, wheelDrag = null;
+const mod12 = m => ((m - 1) % 12 + 12) % 12 + 1, wheelPlants = () => plants().filter(p => p.bloom?.length && (!bloomPlace || p.place === bloomPlace));
+// Ciągłe okresy kwitnienia, także przez przełom roku, na przykład od grudnia do marca.
+const runsOf = ms => ms.length > 11 ? [{ a: 1, n: 12 }] : ms.filter(m => !ms.includes(mod12(m - 1))).map(a => { let n = 1; while (ms.includes(mod12(a + n))) n++; return { a, n }; });
+function wheelKinds(ps) {
+  const by = new Map(); for (const p of ps) { const k = p.species || p.id; by.set(k, [...(by.get(k) || []), p]); }
+  return [...by].map(([k, v]) => ({ k, v, ms: ALL.filter(m => v.some(p => p.bloom.includes(m))), c: v[0].color }));
+}
+const wheelNear = m => { const t = -(m - .5) * 30; return t + 360 * Math.round((wheelR - t) / 360); };
+function wheelSvg(ps) {
+  const R0 = 62, R1 = 158, tr = [], at = (q, m) => { const w = m * Math.PI / 6 - Math.PI / 2; return `${(q * Math.cos(w)).toFixed(1)} ${(q * Math.sin(w)).toFixed(1)}`; };
+  const arcs = wheelKinds(ps).flatMap(g => runsOf(g.ms).map(x => ({ ...x, g }))).sort((x, y) => x.a - y.a || y.n - x.n);
+  for (const x of arcs) { const on = Array.from({ length: x.n }, (_, i) => mod12(x.a + i)); let t = tr.findIndex(u => !on.some(m => u.has(m))); if (t < 0) t = tr.push(new Set()) - 1; on.forEach(m => tr[t].add(m)); x.t = t; }
+  const st = Math.min(11, (R1 - R0) / (tr.length || 1)), now = new Date().getMonth() + 1;
+  const arc = x => { const q = R1 - st * (x.t + .5), pad = Math.min(.3, st * .5 / q * 6 / Math.PI + .05); return `<path data-ms="${x.g.ms.join(' ')}" d="M${at(q, x.a - 1 + pad)}A${q.toFixed(1)} ${q.toFixed(1)} 0 ${x.n - 2 * pad > 6 ? 1 : 0} 1 ${at(q, x.a - 1 + x.n - pad)}" stroke="${esc(x.g.c)}"/>`; };
+  return `<svg class="kolo" viewBox="-195 -195 390 390" style="--r:${wheelR}deg" tabindex="0" role="slider" aria-label="Miesiąc na kole roku" aria-valuemin="1" aria-valuemax="12">
+    <path class="klin" d="M${at(R0 - 4, -.5)}L${at(190, -.5)}A190 190 0 0 1 ${at(190, .5)}L${at(R0 - 4, .5)}A${R0 - 4} ${R0 - 4} 0 0 0 ${at(R0 - 4, -.5)}Z"/>
+    <g class="obrot"><g class="szprychy">${ALL.map(m => `<path d="M${at(R0 - 4, m)}L${at(R1 + 4, m)}"/>`).join('')}</g><g class="luki" stroke-width="${(st * .78).toFixed(2)}">${arcs.map(arc).join('')}</g>
+    ${ALL.map(m => `<g transform="translate(${at(176, m - .5)})"><text data-mies="${m}" class="${m === now ? 'teraz' : ''}" y="5">${MS[m]}</text></g>`).join('')}</g>
+    <text class="ile" y="6"></text><text class="podile" y="27"></text></svg>`;
+}
+function wheelList(ps, m) {
+  const l = wheelKinds(ps.filter(p => p.bloom.includes(m))).map(g => { const run = runsOf(ALL.filter(x => g.v.some(p => p.bloom.includes(x)))).find(x => Array.from({ length: x.n }, (_, i) => mod12(x.a + i)).includes(m)), end = mod12(run.a + run.n - 1), left = (end - m + 12) % 12;
+    return { ...g, left, first: run.a === m, t: run.n > 11 ? 'cały rok' : !left ? 'ostatni miesiąc' : `${run.a === m ? 'zaczyna, ' : ''}do ${MG[end]}` }; }).sort((a, b) => b.first - a.first || a.left - b.left || a.v[0].name.localeCompare(b.v[0].name, 'pl'));
+  if (!l.length) { const x = ALL.map(i => mod12(m + i)).find(x => ps.some(p => p.bloom.includes(x))); return `<p class="soft">Nic nie kwitnie.${x ? ` Najbliższe kwiaty będą w ${ML[x]}: ${esc(andList([...new Set(ps.filter(p => p.bloom.includes(x)).map(p => p.name))]))}.` : ''}</p>`; }
+  const dot = p => `<i style="background:${esc(p.color)}"></i>`, row = g => g.v.length === 1 ? `<li><a href="#/roslina/${esc(g.v[0].id)}">${dot(g.v[0])}<span>${esc(g.v[0].name)}</span><small>${g.t}</small></a></li>`
+    : `<li><details><summary>${dot(g.v[0])}<span>${esc(species(g.k)?.name || g.v[0].name)} <b>× ${g.v.length}</b></span><small>${g.t}</small></summary>${g.v.map(p => `<a href="#/roslina/${esc(p.id)}">${dot(p)}<span>${esc(p.name)}${p.place && !bloomPlace ? `<em>${esc(p.place)}</em>` : ''}</span></a>`).join('')}</details></li>`;
+  return `<ul>${l.slice(0, 7).map(row).join('')}</ul>${l.length > 7 ? `<details class="wiecej"><summary>Pokaż jeszcze ${l.length - 7}</summary><ul>${l.slice(7).map(row).join('')}</ul></details>` : ''}`;
+}
+function wheelPaint(m) {
+  const e = $('.rok'), v = e?.querySelector('.kolo'), ps = wheelPlants(); if (!v) return; const n = ps.filter(p => p.bloom.includes(m)).length, say = `${n ? `${n} ${plural(n, 'roślina', 'rośliny', 'roślin')}` : 'nic nie kwitnie'}`;
+  wheelM = m; v.setAttribute('aria-valuenow', m); v.setAttribute('aria-valuetext', `${M[m]}, ${say}`);
+  v.querySelectorAll('[data-ms]').forEach(x => x.classList.toggle('on', x.dataset.ms.split(' ').includes(String(m)))); v.querySelectorAll('[data-mies]').forEach(x => x.classList.toggle('on', +x.dataset.mies === m));
+  v.querySelector('.ile').textContent = n; v.querySelector('.podile').textContent = plural(n, 'roślina', 'rośliny', 'roślin'); e.querySelector('.miesiac').textContent = `Kwitnie w ${ML[m]}`; e.querySelector('.lista').innerHTML = wheelList(ps, m);
+}
+function wheelTo(m) { wheelR = wheelNear(m); wheelPaint(m); $('.kolo')?.style.setProperty('--r', wheelR + 'deg'); }
+function wheelCard() {
+  if (!wheelM) wheelM = new Date().getMonth() + 1; wheelR = wheelNear(wheelM);
+  return `<section class="rok"><div class="tarczka">${wheelSvg(wheelPlants())}<div class="obroc"><button data-act="wheel" data-d="-1" aria-label="Poprzedni miesiąc">‹</button><p class="soft">Przesuń koło w bok albo dotknij miesiąca</p><button data-act="wheel" data-d="1" aria-label="Następny miesiąc">›</button></div></div><div class="kwitnace"><h2 class="miesiac" aria-live="polite"></h2><div class="lista"></div></div></section>`;
+}
+const wheelAngle = (v, e) => { const b = v.getBoundingClientRect(), x = e.clientX - b.left - b.width / 2, y = e.clientY - b.top - b.height / 2; return { a: Math.atan2(x, -y) * 180 / Math.PI, q: Math.hypot(x, y) / b.width * 390 }; };
+document.addEventListener('pointerdown', e => { const v = e.target.closest?.('.kolo'); if (!v || e.button || wheelDrag) return; const w = wheelAngle(v, e); wheelDrag = { v, id: e.pointerId, a: w.a, q: w.q, x: e.clientX, y: e.clientY, on: false }; });
+document.addEventListener('pointermove', e => {
+  const g = wheelDrag; if (!g || e.pointerId !== g.id) return; if (!g.on) { if (Math.hypot(e.clientX - g.x, e.clientY - g.y) < 7) return; if (g.q < 40) { wheelDrag = null; return; } g.on = true; g.v.classList.add('ciag'); try { g.v.setPointerCapture(e.pointerId); } catch { /* palec już puszczony */ } }
+  const { a } = wheelAngle(g.v, e); wheelR += ((a - g.a + 540) % 360) - 180; g.a = a; g.v.style.setProperty('--r', wheelR + 'deg'); const m = mod12(Math.floor(-wheelR / 30) + 1); if (m !== wheelM) wheelPaint(m);
+});
+const wheelDrop = e => { const g = wheelDrag; if (!g || e.pointerId !== g.id) return; wheelDrag = null; g.v.classList.remove('ciag'); if (g.on) wheelTo(wheelM); else if (e.type === 'pointerup' && g.q > 58) wheelTo(mod12(Math.floor((g.a - wheelR) / 30) + 1)); };
+document.addEventListener('pointerup', wheelDrop); document.addEventListener('pointercancel', wheelDrop);
+document.addEventListener('keydown', e => { if (!e.target.classList?.contains('kolo')) return; const m = { ArrowRight: wheelM + 1, ArrowUp: wheelM + 1, ArrowLeft: wheelM - 1, ArrowDown: wheelM - 1, Home: 1, End: 12 }[e.key]; if (m === undefined) return; e.preventDefault(); wheelTo(mod12(m)); });
+
 // Kalendarz kwitnienia: rośliny w wierszach, miesiące w kolumnach, niżej podpowiedzi na puste miesiące.
 function vBloom() {
   const all = plants(), pl = [...new Set(all.map(p => p.place).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pl')); if (!pl.includes(bloomPlace)) bloomPlace = '';
@@ -977,10 +1215,11 @@ function vBloom() {
   const have = new Set(ps.map(p => p.species)), names = ms => ms.map(m => M[m]).join(', ');
   const ideas = m => CATALOG.filter(c => c.bloom.includes(m) && !have.has(c.id)).sort((a, b) => gaps.filter(g => b.bloom.includes(g)).length - gaps.filter(g => a.bloom.includes(g)).length || !!engraving(b.id) - !!engraving(a.id)).slice(0, 8);
   return `${pl.length ? `<label class="f">Miejsce w ogrodzie<select id="bplace"><option value="">Cały ogród</option>${pl.map(x => `<option ${x === bloomPlace ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>` : ''}
+  ${fl.length ? wheelCard() : ''}
   <p class="say">${none.length ? `Nic nie kwitnie: <strong>${names(none)}</strong>.` : 'Od lutego do października zawsze coś kwitnie.'}${few.length ? ` Tylko jedna roślina: <strong>${names(few)}</strong>.` : ''}</p>
-  ${fl.length ? `<section class="card cal"><h2>Co kiedy kwitnie</h2><div class="cr ch" aria-hidden="true"><span></span>${ALL.map(m => `<b class="${m === now ? 'now' : ''}">${MS[m]}</b>`).join('')}</div>
+  ${fl.length ? `<details class="reszta tabela"><summary>Tabela wszystkich roślin <small>${fl.length}</small></summary><div><section class="card cal"><div class="cr ch" aria-hidden="true"><span></span>${ALL.map(m => `<b class="${m === now ? 'now' : ''}">${MS[m]}</b>`).join('')}</div>
   ${fl.map(p => `<a class="cr" href="#/roslina/${esc(p.id)}" aria-label="${esc(p.name)}, kwitnie: ${names(p.bloom)}"><span>${esc(p.name)}</span>${ALL.map(m => `<i class="${p.bloom.includes(m) ? `f ${p.bloom.includes(m - 1) ? '' : 'l'} ${p.bloom.includes(m + 1) ? '' : 'r'}` : ''}" ${p.bloom.includes(m) ? `style="--c:${esc(p.color)}"` : ''}></i>`).join('')}</a>`).join('')}
-  <div class="cr sum"><span>Razem</span>${ALL.map(m => `<b class="${season.includes(m) && !count(m) ? 'zero' : ''}">${count(m)}</b>`).join('')}</div></section>` : ''}
+  <div class="cr sum"><span>Razem</span>${ALL.map(m => `<b class="${season.includes(m) && !count(m) ? 'zero' : ''}">${count(m)}</b>`).join('')}</div></section></div></details>` : ''}
   ${green.length ? `<p class="soft">Bez wpisanego kwitnienia: ${green.map(p => esc(p.name)).join(', ')}.</p>` : ''}
   ${gaps.slice(0, 4).sort((a, b) => a - b).map(m => { const c = ideas(m); return c.length ? `<section><h2>Co może zakwitnąć w ${ML[m]}</h2><div class="strip">${c.map(x => `<a href="#/gatunek/${x.id}">${picture({ species: x.id, group: x.group, color: x.color })}<span>${esc(x.name)}</span></a>`).join('')}</div></section>` : ''; }).join('')}`;
 }
@@ -1143,6 +1382,10 @@ function snap(d) {
 }
 const editSpot = fn => { const b = structuredClone(nowBed()), s = b.spots.find(x => x.id === pick); if (s) fn(b, s); return save(b).then(() => render()); };
 Object.assign(ACT, {
+  season: d => { if (season.on !== d.k) seasonGo({ on: d.k }, d.k); }, seasonm: d => { season.m[d.k] = +d.m; season.real[d.k] = '3d'; seasonGo({}, d.k); }, seasonp: d => { season.real[d.k] = d.id; seasonGo({}, d.k); },
+  sheet: d => sheetGo(+d.d), sheetnote: d => noteForm(d.k),
+  walkto: d => walkTo(+d.i), walkgo: d => walkTo(+d.i), walkstep: d => walkTo(Math.max(0, walk.i + +d.d)),
+  wheel: d => wheelTo(mod12(wheelM + +d.d)), wheelshow: () => { planTab = 'kwiaty'; bloomPlace = ''; wheelM = 0; },
   ptab: d => { planTab = d.k; render(); $(`[data-act=ptab][data-k="${d.k}"]`).focus(); }, bed: d => bedForm(d.id), putform: putForm, rename: renameForm,
   put: d => { const c = species(d.k); return addSpot(newSpot(d.id ? items.get(d.id) : { species: c.id })); },
   pick: d => { const ss = spotsOf(nowBed()).filter(s => keyOf(s) === d.k); if (!ss.some(s => s.id === pick)) pick = ss[0].id; showSpot(); }, spotnext: d => { const ss = twins(nowBed()); pick = ss[(ss.findIndex(s => s.id === pick) + Number(d.k) + ss.length) % ss.length].id; showSpot(); $(`[data-act=spotnext][data-k="${d.k}"]`)?.focus({ preventScroll: true }); },

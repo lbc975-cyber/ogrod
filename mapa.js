@@ -73,7 +73,7 @@ const Mapa = (() => {
   async function begin() {
     d3 = 'load'; const add = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); no(new Error('Nie wczytano ' + src)); }; document.head.append(s); });
     try { if (!document.createElement('canvas').getContext('webgl2')) throw new Error('Brak WebGL2'); if (typeof THREE !== 'object') await add('three.min.js'); if (typeof ROSLINY3D !== 'object') await script('rosliny3d.js'); if (typeof Mapa3d !== 'object') await add('mapa3d.js'); d3 = 'ok'; } catch (e) { console.warn(e); d3 = 'no'; }
-    if (document.querySelector('.mapload')) render(); else if (d3 === 'ok' && document.querySelector('.pole3')) stage();
+    if (document.querySelector('.mapload')) render(); else if (d3 === 'ok' && document.querySelector('.pole3')) stage(); else if (document.querySelector('.spacer')) render();
   }
   /* ---------- Ogród na ekranie startowym ---------- */
   // Obraz z poprzedniego razu widać od razu, a model wczytuje się w wolnej chwili i raz się powoli porusza.
@@ -103,7 +103,29 @@ const Mapa = (() => {
   // Ile pikseli mapy zasłaniają przyciski u góry i panel na dole.
   const bands = w => { const b = w.parentNode.querySelector('.mbar'), d = w.parentNode.querySelector('.mdol'); return [b ? b.offsetTop + b.offsetHeight + 6 : 0, d ? w.clientHeight - d.offsetTop + 6 : 0]; };
   function stage() {
-    const m = map(), v = document.querySelector('.mapa3'), e = document.querySelector('.warstwy3'), s = document.querySelector('.pole3'); if (!m || !v && !e && !s) return; const start = !v && !e, mo = e ? 0 : start ? nowMonth() : shown(), n = e ? false : start ? dark() : night; Mapa3d.sync(m.w, m.h, models(m, mo), mo, n); (v || s)?.classList.toggle('noc', n); if (start) return greet(s); if (v && !homed) { homed = true; Object.assign(Mapa3d.eye, home()); } Mapa3d.mount(v || e, !v, v ? settle : null);
+    const m = map(), v = document.querySelector('.mapa3'), e = document.querySelector('.warstwy3'), s = document.querySelector('.pole3'), g = document.querySelector('.spacer3'); if (m && g) { Mapa3d.sync(m.w, m.h, models(m, nowMonth()), nowMonth(), false); return Mapa3d.mount(g, true, null); } if (!m || !v && !e && !s) return; const start = !v && !e, mo = e ? 0 : start ? nowMonth() : shown(), n = e ? false : start ? dark() : night; Mapa3d.sync(m.w, m.h, models(m, mo), mo, n); (v || s)?.classList.toggle('noc', n); if (start) return greet(s); if (v && !homed) { homed = true; Object.assign(Mapa3d.eye, home()); } Mapa3d.mount(v || e, !v, v ? settle : null);
+  }
+  /* ---------- Jedna rabata o różnych porach ---------- */
+  // Obrazek samej rabaty na kawałku trawnika w wybranym miesiącu. Obrazki powstają po kolei, tylko gdy ekran pór jest otwarty.
+  const shots = new Map(); let studio = Promise.resolve(); const nap = ms => new Promise(ok => setTimeout(ok, ms));
+  const shotKey = (b, mo) => [b.id, b.updated, mo, ...spotsOf(b).map(s => items.get(s.plant)?.updated || 0)].join(' ');
+  // Przycina puste brzegi, żeby rabata wypełniała obrazek.
+  async function trim(u) {
+    const im = new Image(); im.src = u; await im.decode(); const W = im.naturalWidth, H = im.naturalHeight, c = document.createElement('canvas'), q = c.getContext('2d', { willReadFrequently: true }); c.width = W; c.height = H; q.drawImage(im, 0, 0); const d = q.getImageData(0, 0, W, H).data; let l = W, t = H, e = 0, f = 0;
+    for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) if (d[(y * W + x) * 4 + 3] > 20) { l = Math.min(l, x); e = Math.max(e, x); t = Math.min(t, y); f = Math.max(f, y); } if (e <= l || f <= t) return u;
+    l = Math.max(0, l - 4); t = Math.max(0, t - 4); const w = Math.min(W, e + 6) - l, h = Math.min(H, f + 6) - t; c.width = w; c.height = h; q.drawImage(im, l, t, w, h, 0, 0, w, h); return c.toDataURL('image/webp', .88);
+  }
+  function portrait(id, mo) {
+    const b0 = items.get(id), k0 = shotKey(b0, mo), here = () => location.hash === '#/pory/' + id; if (shots.has(k0)) return Promise.resolve(shots.get(k0));
+    return studio = studio.then(async () => {
+      if (!here()) return ''; if (!d3) await begin(); while (d3 === 'load') await nap(100); const b = items.get(id); if (d3 !== 'ok' || !here() || !b || b.deleted) return ''; const k = shotKey(b, mo); if (shots.has(k)) return shots.get(k);
+      const host = document.createElement('div'); host.className = 'studio'; host.setAttribute('aria-hidden', 'true'); document.body.append(host); const w = b.w + 80, h = b.h + 80, long = b.h > b.w * 1.15;
+      try {
+        Mapa3d.sync(w, h, models({ w, h, beds: [{ id, x: w / 2, y: h / 2, r: 0 }], things: [] }, mo), mo, false); Mapa3d.mount(host, false, null, { yaw: long ? Math.PI / 2 - .25 : -.25, tilt: .82, zoom: 1, x: 0, z: 0, lift: 0 });
+        const t = Date.now(); do { await nap(60); if (!here()) return ''; Mapa3d.draw(); } while (Mapa3d.stats().jobs && Date.now() - t < 20000); await nap(60); if (!here()) return '';
+        const u = await trim(Mapa3d.photo()); if (shots.size > 40) shots.clear(); shots.set(k, u); return u;
+      } finally { host.remove(); }
+    }).catch(e => { console.warn(e); return ''; });
   }
   const eye = f => { f(Mapa3d.eye); Mapa3d.eye.tilt = lim(Mapa3d.eye.tilt, .3, 1.5); Mapa3d.eye.zoom = lim(Mapa3d.eye.zoom, 1, 6); if (Mapa3d.eye.zoom === 1) Mapa3d.eye.x = Mapa3d.eye.z = 0; Mapa3d.draw(); };
   // Widok całego ogrodu. Na wąskim ekranie kamera patrzy bardziej z góry, żeby działka zajęła więcej miejsca.
@@ -114,8 +136,13 @@ const Mapa = (() => {
   }
   const shut = () => { wheel = false; document.querySelector('[data-act=mapmonth][aria-pressed]')?.setAttribute('aria-pressed', false); };
   // Przybliża rabatę i pokazuje jej panel; pusty id wraca do całego ogrodu.
+  // Pasek roślin w panelu rabaty przesuwa się o całe zdjęcia. Strzałki znikają, gdy wszystko widać.
+  function rail() {
+    const e = document.querySelector('.szyna'), b = document.querySelectorAll('[data-act=mapszyna]'); if (!e || !b.length) return; e.parentNode.classList.remove('caly'); const few = e.scrollWidth - e.clientWidth < 4; e.parentNode.classList.toggle('caly', few); const max = e.scrollWidth - e.clientWidth; b[0].disabled = e.scrollLeft < 4; b[1].disabled = e.scrollLeft > max - 4;
+  }
+  document.addEventListener('scroll', e => { if (e.target.classList?.contains('szyna')) rail(); }, { capture: true, passive: true }); addEventListener('resize', rail);
   function show(id) {
-    const m = map(), d = document.querySelector('.mdol'), w = document.querySelector('.mapa3'), t = id && m && placed(m).find(p => p.id === id); one = t ? id : ''; if (t) shut(); if (!d || !w) return; d.outerHTML = foot(m, places(m)); const n = document.querySelector('.mdol'); hydrate(n); w.querySelectorAll('.mlab[data-id]').forEach(a => a.setAttribute('aria-pressed', a.dataset.id === one)); n.querySelector(t ? 'h2' : 'button')?.focus({ preventScroll: true });
+    const m = map(), d = document.querySelector('.mdol'), w = document.querySelector('.mapa3'), t = id && m && placed(m).find(p => p.id === id); one = t ? id : ''; if (t) shut(); if (!d || !w) return; d.outerHTML = foot(m, places(m)); const n = document.querySelector('.mdol'); hydrate(n); rail(); w.querySelectorAll('.mlab[data-id]').forEach(a => a.setAttribute('aria-pressed', a.dataset.id === one)); n.querySelector(t ? 'h2' : 'button')?.focus({ preventScroll: true });
     if (!t) return fly(home()); const b = bedOf(t), o = outline(b), a = (t.r || 0) * Math.PI / 180, k = Math.max(1, Math.floor(o.length / 14)), pts = o.filter((_, i) => i % k === 0).map(p => { const x = p[0] - b.w / 2, y = p[1] - b.h / 2; return [t.x + x * Math.cos(a) - y * Math.sin(a), t.y + x * Math.sin(a) + y * Math.cos(a)]; }), [hi, lo] = bands(w), H = w.clientHeight;
     fly(Mapa3d.frame(pts, .85, (lo - hi) / 2 / H, .86, Math.max(.25, (H - hi - lo) / H * .9)));
   }
@@ -134,8 +161,51 @@ const Mapa = (() => {
   function places(m) {
     const now = new Date().getMonth() + 1, tasks = tasksFor(now, yearOf(now)), dry = thirsty(), all = plants();
     return [...placed(m).map(t => { const b = bedOf(t); return { t, ps: all.filter(p => p.place === b.name || b.spots.some(s => s.plant === p.id)) }; }), ...live(m).filter(t => t.kind === 'roslina').map(t => ({ t, ps: [plantOf(t)] }))]
-      .map(s => { const ids = new Set(s.ps.map(p => p.id)), kinds = new Set(s.ps.filter(p => !p.quiet).map(p => p.species)), ts = tasks.filter(t => t.own ? t.p && ids.has(t.p.id) : kinds.has(t.p.species)), water = dry.filter(p => ids.has(p.id)); return { ...s, ts, water, left: ts.filter(t => !isDone(t.key)).length + water.filter(p => p.watered !== today()).length }; })
+      .map(s => { const ids = new Set(s.ps.map(p => p.id)), kinds = new Set(s.ps.filter(p => !p.quiet).map(p => p.species)), ts = tasks.filter(t => t.own ? t.p && ids.has(t.p.id) : kinds.has(t.p.species)), water = dry.filter(p => ids.has(p.id)); return { ...s, ts, water, left: ts.filter(t => !isDone(t.key)).length + (water.some(p => p.watered !== today()) ? 1 : 0) }; })
       .filter(s => s.ts.length + s.water.length).sort((a, b) => a.t.y - b.t.y);
+  }
+  // Rabaty i rośliny z mapy jako przystanki spaceru: x i y to punkt wewnątrz rabaty.
+  const stops = () => { const m = map(); return !m ? [] : [...placed(m).map(t => { const b = bedOf(t); return { t, ps: plants().filter(p => p.place === b.name || b.spots?.some(s => s.plant === p.id)) }; }), ...live(m).filter(t => t.kind === 'roslina' && !placed(m).some(q => bedOf(q).name === plantOf(t).place)).map(t => ({ t, ps: [plantOf(t)] }))].map(({ t, ps }) => ({ id: t.id, name: nameOf(t), ps, x: mid(t).x, y: mid(t).y, w: m.w, h: m.h })); };
+  // Siatka ogrodu z kosztem przejścia. Dom i woda są praktycznie nie do przejścia, mur i płot bardzo drogie, po rabacie idzie się niechętnie.
+  let grid = null, paths = new Map();
+  function terrain(m) {
+    const key = m.updated + ' ' + placed(m).map(t => bedOf(t).updated).join(); if (grid?.key === key) return grid; paths = new Map();
+    const q = Math.max(35, Math.max(m.w, m.h) / 70), W = Math.ceil(m.w / q), H = Math.ceil(m.h / q), c = new Float32Array(W * H).fill(1), RULE = { dom: [400, 55], oczko: [400, 30], altana: [400, 25], mur: [90, 12], plot: [90, 12], zywoplot: [90, 5], drzewo: [3, 0], lawka: [6, 10] };
+    const put = (t, w, h, cost, pad, test) => { const a = -(t.r || 0) * Math.PI / 180, C = Math.cos(a), S = Math.sin(a), R = Math.hypot(w, h) / 2 + pad; for (let j = Math.max(0, Math.floor((t.y - R) / q)); j < H && j * q <= t.y + R; j++) for (let i = Math.max(0, Math.floor((t.x - R) / q)); i < W && i * q <= t.x + R; i++) { const x = (i + .5) * q - t.x, y = (j + .5) * q - t.y, X = x * C - y * S, Y = x * S + y * C; if (Math.abs(X) < w / 2 + pad && Math.abs(Y) < h / 2 + pad && (!test || test(X, Y))) c[j * W + i] = Math.max(c[j * W + i], cost); } };
+    for (const t of live(m)) { const u = RULE[t.kind]; if (u) { const thin = ['mur', 'plot', 'zywoplot'].includes(t.kind); put(t, thin ? Math.max(t.w, q) : t.w, t.kind === 'drzewo' ? t.w : thin ? Math.max(t.h, q) : t.h, ...u); } }
+    for (const t of placed(m)) { const b = bedOf(t), o = outline(b); put(t, b.w, b.h, 7, 10, (x, y) => near(o, x + b.w / 2, y + b.h / 2).d > -10); }
+    return grid = { key, q, W, H, c };
+  }
+  // Najtańsze drogi z jednego punktu do wszystkich pól (Dijkstra na kopcu).
+  function reach(g, from) {
+    const { q, W, H, c } = g, D = new Float64Array(W * H).fill(Infinity), P = new Int32Array(W * H).fill(-1), s = cellOf(g, from), heap = [[0, s]]; D[s] = 0;
+    const push = e => { let i = heap.push(e) - 1; while (i) { const p = i - 1 >> 1; if (heap[p][0] <= e[0]) break; heap[i] = heap[p]; i = p; } heap[i] = e; }, pop = () => { const r = heap[0], e = heap.pop(); if (heap.length) { let i = 0; for (;;) { let k = 2 * i + 1; if (k >= heap.length) break; if (k + 1 < heap.length && heap[k + 1][0] < heap[k][0]) k++; if (heap[k][0] >= e[0]) break; heap[i] = heap[k]; i = k; } heap[i] = e; } return r; };
+    while (heap.length) { const [d, a] = pop(); if (d > D[a]) continue; const x = a % W, y = (a - x) / W; for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { if (!i && !j || x + i < 0 || y + j < 0 || x + i >= W || y + j >= H) continue; const b = (y + j) * W + x + i, n = d + (c[a] + c[b]) / 2 * Math.hypot(i, j) * q; if (n < D[b]) { D[b] = n; P[b] = a; push([n, b]); } } }
+    return { D, P, s };
+  }
+  const cellOf = (g, p) => lim(Math.floor(p.y / g.q), 0, g.H - 1) * g.W + lim(Math.floor(p.x / g.q), 0, g.W - 1), reachOf = (g, p) => { const k = p.x + ' ' + p.y; if (!paths.has(k)) paths.set(k, reach(g, p)); return paths.get(k); };
+  // Kolejność przystanków: najkrótsza trasa bez powrotu, zaczynana od końca bliżej ulicy, czyli dołu mapy.
+  function route(all) {
+    const m = map(), on = all.filter(s => s.x !== undefined), off = all.filter(s => s.x === undefined); if (!m || on.length < 2) return [...on, ...off].map(s => s.id);
+    const g = terrain(m), d = on.map(a => { const e = reachOf(g, a); return on.map(b => e.D[cellOf(g, b)]); }), len = o => o.reduce((a, x, i) => i ? a + d[o[i - 1]][x] : 0, 0); let best = null;
+    for (let s = 0; s < on.length; s++) {
+      let o = [s]; while (o.length < on.length) { const at = o.at(-1); o.push(on.map((_, i) => i).filter(i => !o.includes(i)).sort((a, b) => d[at][a] - d[at][b])[0]); }
+      for (let go = true; go;) { go = false; for (let i = 0; i < o.length - 1; i++) for (let j = i + 1; j < o.length; j++) { const n = [...o.slice(0, i), ...o.slice(i, j + 1).reverse(), ...o.slice(j + 1)]; if (len(n) < len(o) - 1) { o = n; go = true; } } }
+      if (!best || len(o) < len(best) - 1) best = o;
+    }
+    if (on[best[0]].y < on[best.at(-1)].y) best.reverse(); return [...best.map(i => on[i]), ...off].map(s => s.id);
+  }
+  // Droga między dwoma przystankami jako kilka punktów: prosto, gdzie się da, i bez wchodzenia w ściany.
+  function between(a, b) {
+    const g = terrain(map()), e = reachOf(g, a), l = [], at = i => [(i % g.W + .5) * g.q, (Math.floor(i / g.W) + .5) * g.q]; for (let i = cellOf(g, b); i >= 0; i = e.P[i]) l.unshift(i); const P = l.map(at); P[0] = [a.x, a.y]; P[P.length - 1] = [b.x, b.y];
+    const cost = (p, q) => { const n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / (g.q / 3))); let s = 0; for (let i = 0; i < n; i++) { const f = (i + .5) / n; s += g.c[cellOf(g, { x: p[0] + (q[0] - p[0]) * f, y: p[1] + (q[1] - p[1]) * f })]; } return s / n * Math.hypot(q[0] - p[0], q[1] - p[1]); }, sum = [0]; for (let i = 1; i < P.length; i++) sum.push(sum[i - 1] + cost(P[i - 1], P[i]));
+    const o = [P[0]]; let i = 0; while (i < P.length - 1) { let j = P.length - 1; while (j > i + 1 && cost(P[i], P[j]) > (sum[j] - sum[i]) * 1.03) j--; o.push(P[j]); i = j; } return o;
+  }
+  const pathLine = pts => 'M' + along(pts).map(p => p.map(n1).join(' ')).join('L');
+  // Widok z góry z trasą i numerkami. Bez 3D pod spodem zostaje prosty rysunek.
+  function ground(l, i, pins) {
+    const m = map(); if (!m || !l.length) return ''; const legs = l.slice(1).map((s, k) => `<path class="${k < i ? 'za' : ''}" d="${pathLine(between(l[k], s))}"/>`).join('');
+    return `<div class="trasa" style="--k:${(m.w / m.h).toFixed(4)}">${d3 === 'no' ? draw(m, []) : '<div class="spacer3"></div>'}<svg class="slad" viewBox="0 0 ${m.w} ${m.h}" aria-hidden="true"><g class="tlo">${legs}</g><g class="kropki">${legs}</g></svg>${pins}</div>`;
   }
   const wetRow = p => `<li><label><input type="checkbox" data-water="${esc(p.id)}" ${p.watered === today() ? 'checked' : ''}>${ava(p)}<span class="${p.watered === today() ? 'done' : ''}"><strong>${esc(p.name)}</strong>Podlej</span></label></li>`;
 
@@ -150,7 +220,7 @@ const Mapa = (() => {
     const t = one && placed(m).find(p => p.id === one), left = id => spots.filter(s => !id || s.t.id === id).reduce((a, s) => a + s.left, 0), jobs = n => n ? `<button class="small" data-act="mapjobs">Do zrobienia: ${n}</button>` : '';
     if (!t) return `<div class="mdol"><div class="rzad" role="group" aria-label="Rabaty na mapie">${placed(m).map(p => `<button class="small" data-act="mapgo" data-id="${esc(p.id)}">${esc(nameOf(p))}</button>`).join('')}${jobs(left())}</div></div>`;
     const b = bedOf(t), ids = new Set(b.spots.map(s => s.plant)), ps = plants().filter(p => ids.has(p.id) || p.place === b.name), n = spotsOf(b).reduce((a, s) => a + s.n, 0);
-    return `<section class="mdol karta"><header><div><h2 tabindex="-1">${esc(b.name)}</h2><p class="soft">${metres(b.w)} × ${metres(b.h)} m, ${n ? pieces(n) : 'jeszcze pusta'}</p></div><button class="round" data-act="mapall" aria-label="Pokaż cały ogród">×</button></header>${ps.length ? `<div class="rzad">${ps.map(p => `<a class="mros" href="#/roslina/${esc(p.id)}">${ava(p)}<span>${esc(p.name)}</span></a>`).join('')}</div>` : ''}<div class="row"><a class="btn main small" href="#/rabata/${esc(b.id)}">Otwórz rabatę</a>${jobs(left(b.id))}</div></section>`;
+    return `<section class="mdol karta"><header><div><h2 tabindex="-1">${esc(b.name)}</h2><p class="soft">${metres(b.w)} × ${metres(b.h)} m, ${n ? pieces(n) : 'jeszcze pusta'}</p></div><button class="round" data-act="mapall" aria-label="Pokaż cały ogród">×</button></header>${ps.length ? `<div class="tor"><button class="zo" data-act="mapszyna" data-k="-1" aria-label="Poprzednie rośliny">‹</button><div class="rzad szyna">${ps.map(p => `<a class="mros" href="#/roslina/${esc(p.id)}">${ava(p)}<span>${esc(p.name)}</span></a>`).join('')}</div><button class="zo" data-act="mapszyna" data-k="1" aria-label="Następne rośliny">›</button></div>` : ''}<div class="row"><a class="btn main small" href="#/rabata/${esc(b.id)}">Otwórz rabatę</a>${jobs(left(b.id))}</div></section>`;
   }
   function view() {
     if (map() && !d3) begin();
@@ -172,7 +242,7 @@ const Mapa = (() => {
   }
   // Zapamiętuje przewinięcie powiększonej mapy między kolejnymi rysowaniami.
   document.addEventListener('scroll', e => { if (e.target.classList?.contains('mapwrap')) seat = [e.target.scrollLeft, e.target.scrollTop]; }, { capture: true, passive: true });
-  function after() { document.body.classList.toggle('mapa-on', !!document.querySelector('.mscena')); if (d3 === 'ok') stage(); else if (!d3 && document.querySelector('.pole3')) { const go = () => { if (d3 || !document.querySelector('.pole3')) return; if (document.getElementById('start') || dlg.open) return setTimeout(go, 400); begin(); }; setTimeout(() => window.requestIdleCallback ? requestIdleCallback(go, { timeout: 1500 }) : go(), 500); } const w = document.querySelector('.mapwrap'); if (w) { [w.scrollLeft, w.scrollTop] = seat; w.addEventListener('touchstart', e => { if (edit && (pen || e.target.closest('[data-mt]'))) e.preventDefault(); }, { passive: false }); } else if (!location.hash.startsWith('#/plan')) { edit = false; sel = ''; pen = null; past = []; } }
+  function after() { rail(); document.body.classList.toggle('mapa-on', !!document.querySelector('.mscena')); if (d3 === 'ok') stage(); else if (!d3 && document.querySelector('.spacer3')) begin(); else if (!d3 && document.querySelector('.pole3')) { const go = () => { if (d3 || !document.querySelector('.pole3')) return; if (document.getElementById('start') || dlg.open) return setTimeout(go, 400); begin(); }; setTimeout(() => window.requestIdleCallback ? requestIdleCallback(go, { timeout: 1500 }) : go(), 500); } const w = document.querySelector('.mapwrap'); if (w) { [w.scrollLeft, w.scrollTop] = seat; w.addEventListener('touchstart', e => { if (edit && (pen || e.target.closest('[data-mt]'))) e.preventDefault(); }, { passive: false }); } else if (!location.hash.startsWith('#/plan')) { edit = false; sel = ''; pen = null; past = []; } }
   function fresh() { const s = document.getElementById('mapa'), m = map(); if (d3 !== 'ok' || edit) if (s && m && !hold) s.outerHTML = draw(m); }
 
   /* ---------- Zmiany ---------- */
@@ -189,6 +259,7 @@ const Mapa = (() => {
   }
   function middle(m) { const w = document.querySelector('.mapwrap'); if (!w || !zoom) return { x: m.w / 2, y: m.h / 2 }; const u = m.w / wide(m); return { x: (w.scrollLeft + w.clientWidth / 2) * u, y: (w.scrollTop + w.clientHeight / 2) * u }; }
   const act = {
+    mapszyna: d => { const e = document.querySelector('.szyna'); e.scrollBy({ left: +d.k * (e.clientWidth + 8), behavior: moving() ? 'smooth' : 'auto' }); },
     mapshow: () => { planTab = 'mapa'; edit = false; }, mapgo: d => show(d.id), mapnow: () => { turn(nowMonth()); document.querySelector('.pora h2')?.focus({ preventScroll: true }); },
     mapmonth: () => { const on = !wheel; if (on) one = ''; wheel = on; const m = map(); document.querySelector('.mdol').outerHTML = foot(m, places(m)); const b = document.querySelector('.mbar [data-act=mapmonth]'); b.setAttribute('aria-pressed', on); hydrate(document.querySelector('.mdol')); document.querySelectorAll('.mlab[data-id]').forEach(a => a.setAttribute('aria-pressed', false)); (on ? document.querySelector('[data-pora]') : b).focus({ preventScroll: true }); fly(home()); },
     mapnight: () => { night = !night; document.querySelector('[data-act=mapnight]').setAttribute('aria-pressed', night); stage(); }, mapall: () => show(''),
@@ -264,5 +335,5 @@ const Mapa = (() => {
     await save({ id: 'mapa', type: 'map', demo: true, w: 1800, h: 2000, beds: b ? [{ id: b.id, x: 1230, y: 900, r: 0 }] : [], things: [T('dom', 720, 400, 1120, 640, { r: 180 }), T('taras', 1480, 500, 380, 420), T('pergola', 1480, 500, 360, 380), T('sciezka', 640, 1360, 110, 0, { pts: [[80, -650], [40, -420], [-70, -160], [-40, 120], [60, 340], [40, 640]] }), T('oczko', 1150, 1480, 340, 230), T('zywoplot', 900, 1945, 1700, 70), T('altana', 1540, 1700, 270, 270), T('lawka', 850, 1520, 150, 50), T('drzewo', 230, 1600, 400, 400), T('drzewo', 1690, 960, 90, 90, { m: 'kolumna' }), T('drzewo', 1690, 1090, 90, 90, { m: 'kolumna' }), T('drzewo', 1000, 1740, 260, 260, { m: 'klon' }),
       ...[['lilak', 260, 1150], ['magnolia', 330, 860], ['klon-palmowy', 1580, 1290], ['wrzos', 500, 860], ['hortensja-bukietowa', 900, 1780], ['roza-rabatowa', 780, 880]].filter(x => by(x[0])).map(([s, x, y]) => T('roslina', x, y, 0, 0, { plant: by(s).id }))] });
   }
-  return { view, front, after, fresh, act, submit, clean, demo, is: () => !!map() };
+  return { portrait, stops, route, ground, view, front, after, fresh, act, submit, clean, demo, is: () => !!map() };
 })();
