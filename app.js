@@ -26,7 +26,7 @@ async function openDb() {
   for (const i of await req(db.transaction('items').objectStore('items').getAll())) items.set(i.id, i);
 }
 function write(store, fn) {
-  return new Promise((ok, no) => { const t = db.transaction(store, 'readwrite'); fn(t.objectStore(store)); t.oncomplete = ok; t.onerror = t.onabort = () => no(t.error); });
+  return new Promise((ok, no) => { const t = db.transaction(store, 'readwrite'); fn(t.objectStore(store)); t.oncomplete = () => { ok(); window.Sync?.soon(); }; t.onerror = t.onabort = () => no(t.error); }); // Sync jest tylko w aplikacji na telefon i w programie na komputerze
 }
 async function save(item) { item = { ...item, updated: Date.now() }; await write('items', s => s.put(item)); items.set(item.id, item); return item; }
 async function remove(id) {
@@ -530,8 +530,8 @@ function vFilms() {
 let installEvt = null, towns = [];
 function vSettings() {
   const last = localStorage.getItem('kopia'), demo = [...items.values()].some(i => i.demo && !i.deleted), c = config();
-  return [title('Ustawienia'), `<div class="cols"><section>
-  <div class="card"><h2>Kopia i przenoszenie danych</h2><p>Dane są zapisane tylko na tym urządzeniu. Zapisz kopię, żeby ich nie stracić albo przenieść je na telefon lub komputer.</p>
+  return [title('Ustawienia'), `<div class="cols"><section>${window.Sync?.card() || ''}
+  <div class="card"><h2>Kopia i przenoszenie danych</h2><p>${window.Sync ? '' : 'Dane są zapisane tylko na tym urządzeniu. '}Zapisz kopię, żeby ich nie stracić albo przenieść je na telefon lub komputer.</p>
   <p class="soft">${last ? `Ostatnia kopia: ${fmt(last)}` : 'Nie masz jeszcze kopii.'}</p><div class="row"><button class="main" data-act="export">Zapisz kopię</button><button data-act="import">Wczytaj kopię</button></div>
   <p class="soft">Wczytanie kopii dołącza dane do obecnych. Jeśli coś zmieniło się w obu miejscach, zostaje nowsza wersja.</p></div>
   ${safe === null ? '' : `<div class="card"><h2>Ochrona danych</h2><p>${safe ? 'Włączona. Przeglądarka nie usunie ogrodu sama, gdy zabraknie miejsca.' : 'Wyłączona. Gdy zabraknie miejsca, przeglądarka może usunąć dane ogrodu.'}</p>${safe ? '' : '<div><button data-act="guard">Włącz ochronę</button></div>'}<p class="soft">Ochrona nie obejmuje zgubienia telefonu, odinstalowania ani wyczyszczenia danych przeglądarki. Kopię przechowuj też poza tym urządzeniem.</p></div>`}
@@ -786,7 +786,7 @@ const ACT = {
   },
   town: async d => { const { city, lat, lon } = towns[d.k]; towns = []; await save({ ...config(), city, lat, lon }); render(); toast(`Lokalizacja ogrodu: ${city}`); await weather(); },
   notown: async () => { const { city, lat, lon, ...c } = config(); await save(c); wx = null; localStorage.removeItem('pogoda'); render(); },
-  lens: async () => { if (navigator.canShare?.({ files: [idFile] })) { try { await navigator.share({ files: [idFile] }); } catch (e) { if (e.name !== 'AbortError') throw e; } } else window.open('https://images.google.com/', '_blank', 'noopener'); },
+  lens: async () => { if (navigator.canShare?.({ files: [idFile] })) { try { await navigator.share({ files: [idFile] }); } catch (e) { if (e.name !== 'AbortError') throw e; } } else Object.assign(document.createElement('a'), { href: 'https://images.google.com/', target: '_blank', rel: 'noopener' }).click(); /* window.open to tutaj własne okienko open() */ },
   idrun: idSend, idpick: d => idPick(+d.k), nokey: () => { localStorage.removeItem('plantnet'); render(); toast('Usunięto klucz'); },
   idadd: () => { const t = new DataTransfer(); t.items.add(idFile); plantForm(); $('[name=photo]', dlg).files = t.files; },
   month: d => { month = +d.m; render(); $(`[data-m="${month}"]`).focus(); }, demo: async () => { await demo(); render(); },

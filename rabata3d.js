@@ -10,6 +10,8 @@ const Rabata3d = (() => {
   let cv, g, base, bg, scene, sg, yaw = -.45, yawTo = yaw, F = 1, OX = 0, OY = 0, vw = 0, vh = 0, dpr = 1, stale = true, fresh = true, dirty = true, loop = 0, clods = [], pieces = [], saving = Promise.resolve();
   // Kąt patrzenia w stopniach. Obrazki roślin powstają dla jednego z kątów LOOKS, a różnicę wyrównuje lekkie rozciągnięcie.
   const LOOKS = [28, 40, 52, 64], RAD = Math.PI / 180, TILT = [24, 70]; let tilt = 40, look = 40, SE, CE, grab = null, relooking = 0; const fingers = new Map(), aim = t => { tilt = Math.max(TILT[0], Math.min(TILT[1], t)); SE = Math.sin(tilt * RAD); CE = Math.cos(tilt * RAD); }; aim(40);
+  // Przybliżenie: zoom razy dopasowanie do ekranu, px i py to przesunięcie w pikselach. Na telefonie paleta jest wysuwana (sheet).
+  let zoom = 1, px = 0, py = 0, sheet = false; const ZOOM = 5, phone = () => innerWidth < 900;
   // Pora roku. month to wybór na suwaku (0: wszystko kwitnie), shown to miesiąc już narysowany.
   let month = 0, shown = 0, seasoning = 0; const EVER = ['bukszpan', 'rozanecznik', 'wrzos', 'lawenda', 'bergenia', 'barwinek', 'ciemiernik', 'kostrzewa', 'turzyca', 'zurawka', 'floks-plozacy'];
   const blooms = p => p.id ? p.bloom || [] : species(p.species)?.bloom || [];
@@ -32,8 +34,8 @@ const Rabata3d = (() => {
       <div class="tools3" role="group" aria-label="Narzędzie">${[['zaznacz', 'Zaznacz', 'M5 3l5 17 3-7 7-3z'], ['maluj', 'Maluj', 'M14 4l6 6-8 7-5-5zM7 12c-4 1-2 5-5 7 4 2 9 1 10-2'], ['gumka', 'Gumka', 'M4 15 14 5l6 6-9 9H8zM9 10l6 6M11 20h9'], ['jedna', 'Jedna', 'M12 21v-9M12 14c-5 0-7-3-7-6 4 0 7 2 7 6zM12 12c0-5 3-7 7-7 0 4-2 7-7 7z'], ['wypelnij', 'Wypełnij', 'M12 3 3 8l9 5 9-5zM3 12l9 5 9-5M3 16l9 5 9-5']].map(([k, n, d]) => `<button data-t="${k}">${icon(d)}${n}</button>`).join('')}</div></div>
     <div class="hint3" role="status"></div>
     <div class="size3" role="group" aria-label="Wielkość zaznaczonej rośliny" hidden><button data-size="-1" aria-label="Mniejsza">−</button><div aria-live="polite"><b></b><span></span></div><button data-size="1" aria-label="Większa">+</button></div>
-    <div class="turn3"><button class="r3" data-turn="-1" aria-label="Obróć w lewo">${icon('M4 12a8 8 0 1 0 3-6.200M4 4v5h5')}</button><button class="r3" data-turn="1" aria-label="Obróć w prawo">${icon('M20 12a8 8 0 1 1-3-6.200M20 4v5h-5')}</button></div></div>
-  <div class="panel3"><header><h2>Paleta roślin</h2><span class="soft"></span></header><div class="sets3" role="group" aria-label="Rodzaj roślin"></div><div class="pal3"></div>
+    <div class="turn3"><button class="r3" data-zoom="-1" aria-label="Oddal">${icon('M5 12h14')}</button><button class="r3" data-zoom="1" aria-label="Przybliż">${icon('M5 12h14M12 5v14')}</button><button class="r3" data-turn="-1" aria-label="Obróć w lewo">${icon('M4 12a8 8 0 1 0 3-6.200M4 4v5h5')}</button><button class="r3" data-turn="1" aria-label="Obróć w prawo">${icon('M20 12a8 8 0 1 1-3-6.200M20 4v5h-5')}</button></div></div>
+  <div class="panel3"><button class="grip3" data-b="panel" aria-expanded="false"><i></i><span><strong></strong><small></small></span><b></b></button><header><h2>Paleta roślin</h2><span class="soft"></span></header><div class="sets3" role="group" aria-label="Rodzaj roślin"></div><div class="pal3"></div>
     <div class="two3"><label class="range3">Wielkość <output></output><input type="range" data-i="grow" min="50" max="200" step="10"></label><label class="range3">Pędzel <output></output><input type="range" data-i="brush" min="20" max="200" step="10"></label><label class="range3" data-l="dens">Gęstość <output></output><input type="range" data-i="dens" min="1" max="40" step="1"></label><label class="range3" data-l="month">Pora roku <output></output><input type="range" data-i="month" min="0" max="12" step="1"></label></div>
     <label class="sw3"><span>Zachowaj odstępy<br><span class="soft">Z karty „Sadzenie”</span></span><input type="checkbox" role="switch" data-i="apart"></label>
     <button class="danger" data-b="clear">Wyczyść rabatę</button></div>`;
@@ -54,17 +56,21 @@ const Rabata3d = (() => {
     }
   }
   const ring = d => bed.shape === 'free' ? grown(d) : bed.shape === 'oval' ? Array.from({ length: 48 }, (_, i) => { const a = i / 48 * Math.PI * 2; return [W / 2 + Math.cos(a) * (W / 2 + d), H / 2 + Math.sin(a) * (H / 2 + d)]; }) : [[-d, -d], [W + d, -d], [W + d, H + d], [-d, H + d]];
-  function fit() { if (!bed) return; dpr = Math.min(devicePixelRatio || 1, 2.5); const r = q('.stage3').getBoundingClientRect(); vw = r.width; vh = r.height; for (const c of [cv, base, scene, under]) { c.width = Math.round(vw * dpr); c.height = Math.round(vh * dpr); } scale(); }
+  function fit() { if (!bed) return; dpr = Math.min(devicePixelRatio || 1, 2.5); const r = q('.stage3').getBoundingClientRect(); vw = r.width; vh = r.height; for (const c of [cv, base, scene, under]) { c.width = Math.round(vw * dpr); c.height = Math.round(vh * dpr); } if (phone() && vw && vw < vh !== tilted && !zoomedIn()) upright(); else scale(); }
   function scale() {
-    const top = vh < 480 ? 104 : 130, bot = tool === 'zaznacz' && vh >= 480 ? 88 : 22, side = 12; let x0 = 9, x1 = -9, y0 = 9, y1 = -9; const see = (x, y, z) => { const p = raw(x, y, z); x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); };
+    const top = Math.min(vh * .4, q('.over3').offsetTop + q('.over3').offsetHeight + 8), bot = phone() ? Math.min(vh * .62, q('.panel3').offsetHeight + (sheet || vh < 480 ? 10 : 74)) : vh >= 480 ? 88 : 22, side = phone() ? 30 : 12; let x0 = 9, x1 = -9, y0 = 9, y1 = -9; const see = (x, y, z) => { const p = raw(x, y, z); x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); };
     for (const [x, y] of ring(8)) for (const z of [-DEEP, 45]) see(x, y, z); for (const [a, b, c, d] of sizes()) { see(a, b, -DEEP); see(c, d, -DEEP); } for (const p of pieces) { const a = ART[p.m]; see(p.x, p.y, a.H * 1.02 * growOf(p.s)); }
-    F = Math.min((vw - side * 2) / (x1 - x0), (vh - top - bot) / (y1 - y0)); OX = vw / 2 - (x0 + x1) / 2 * F; OY = top + (vh - top - bot) / 2 - (y0 + y1) / 2 * F; stale = fresh = dirty = true;
+    F = Math.min((vw - side * 2) / (x1 - x0), (vh - top - bot) / (y1 - y0)) * zoom; if (zoom === 1) px = py = 0; else { const mx = (x1 - x0) * F / 2, my = (y1 - y0) * F / 2; px = Math.max(-mx, Math.min(mx, px)); py = Math.max(-my, Math.min(my, py)); } OX = vw / 2 - (x0 + x1) / 2 * F + px; OY = top + (vh - top - bot) / 2 - (y0 + y1) / 2 * F + py; stale = fresh = dirty = true;
   }
+  // Punkt pod palcami zostaje na swoim miejscu.
+  function zoomTo(z, X = vw / 2, Y = vh / 2) { z = Math.max(1, Math.min(ZOOM, z)); if (z < 1.03) z = 1; if (z === zoom) return; const a = (X - OX) / F, b = (Y - OY) / F; zoom = z; scale(); if (z > 1) { px += X - a * F - OX; py += Y - b * F - OY; scale(); } zoomed(); }
+  const zoomedIn = () => zoom > 1;
+  const zoomed = () => { q('[data-zoom="-1"]').disabled = zoom <= 1; q('[data-zoom="1"]').disabled = zoom >= ZOOM; };
   const poly = (c, pts) => { c.beginPath(); pts.forEach((p, i) => c[i ? 'lineTo' : 'moveTo'](p[0], p[1])); c.closePath(); };
   function drawBase() {
     const turning = yaw !== yawTo || !!grab?.moved; // w czasie obrotu mniej grudek i prosty cień, pełny rysunek po zatrzymaniu
     const c = bg, O = ring(8), I = ring(0), n = O.length, oval = n > 4; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, vw, vh);
-    c.save(); if (!turning) c.filter = 'blur(14px)'; c.fillStyle = turning ? '#2a201a22' : '#2a201a50'; poly(c, O.map(([x, y]) => { const p = P(x, y, -DEEP); return [p[0] + 8, p[1] + 14]; })); c.fill(); c.restore(); drawSizes(c);
+    c.save(); if (!turning) c.filter = 'blur(14px)'; c.fillStyle = turning ? '#2a201a22' : '#2a201a50'; poly(c, O.map(([x, y]) => { const p = P(x, y, -DEEP); return [p[0] + 8, p[1] + 14]; })); c.fill(); c.restore();
     const E = I.map(p => P(...p)), ys = E.map(p => p[1]), soil = c.createLinearGradient(0, Math.min(...ys), 0, Math.max(...ys)); soil.addColorStop(0, '#4a3427'); soil.addColorStop(1, '#3a271c'); const ground3 = () => { c.fillStyle = soil; poly(c, E); c.fill(); c.save(); c.clip(); for (const [x, y, s, t, rot] of turning ? clods.slice(0, 900) : clods) { const p = P(x, y), k = s * p[2]; c.fillStyle = t < .42 ? '#23150e66' : t < .8 ? '#6a4b3870' : t < .97 ? '#83624a75' : '#b9a08a80'; c.beginPath(); c.ellipse(p[0], p[1], k, k * .66, rot * .3, 0, 7); c.fill(); } c.restore(); };
     const brick = bed.edge === 'kostka', wood = (pts, l, seed, a, b) => { if (brick) { c.fillStyle = hsl(8 + seed * 7 % 9, 19 + seed * 5 % 6, l * .72 + seed * 13 % 7); poly(c, pts); c.fill(); c.strokeStyle = '#4b322d99'; c.lineWidth = .9; c.stroke(); return; } c.fillStyle = hsl(31, 42, l); poly(c, pts); c.fill(); if (oval || turning) { c.strokeStyle = c.fillStyle; c.lineWidth = .8; c.stroke(); return; } c.save(); c.clip(); const r = R3.rnd(seed); for (let i = 0; i < 16; i++) { const t = r(), A = [a[0][0] + (a[1][0] - a[0][0]) * t, a[0][1] + (a[1][1] - a[0][1]) * t], B = [b[0][0] + (b[1][0] - b[0][0]) * t, b[0][1] + (b[1][1] - b[0][1]) * t]; c.strokeStyle = hsl(27, 40, l - 9 + r() * 13); c.globalAlpha = .4; c.lineWidth = .5 + r() * 1.1; c.beginPath(); c.moveTo(...A); c.quadraticCurveTo((A[0] + B[0]) / 2, (A[1] + B[1]) / 2 + (r() - .5) * 3, ...B); c.stroke(); } c.restore(); };
     const edges = O.map((o, i) => { const j = (i + 1) % n, a = P(...o, RIM), b = P(...O[j], RIM), e = P(...o, -DEEP); return { i, j, a, b, d: raw((o[0] + O[j][0]) / 2, (o[1] + O[j][1]) / 2)[2], front: (b[0] - a[0]) * (e[1] - a[1]) - (b[1] - a[1]) * (e[0] - a[0]) < 0, l: 46 + 10 * Math.abs(b[0] - a[0]) / (Math.abs(b[0] - a[0]) + Math.abs(b[1] - a[1]) + .01) }; }).sort((a, b) => b.d - a.d);
@@ -74,7 +80,7 @@ const Rabata3d = (() => {
     for (const { i, j, front } of edges) if (!front) { const a = P(...I[i], RIM), b = P(...I[j], RIM), d = P(...I[j]), e = P(...I[i]); wood([a, b, d, e], 48, i + 1, [a, e], [b, d]); }
     if (!free) outer();
     for (const { i, j, a, b } of edges) { const d = P(...I[j], RIM), e = P(...I[i], RIM); wood([a, b, d, e], 68, i + 20, [a, e], [b, d]); if (!oval) { c.strokeStyle = '#6b452655'; c.lineWidth = .8; poly(c, [a, b, d, e]); c.stroke(); } }
-    stale = false;
+    drawSizes(c); stale = false;
   }
 
   /* ---------- Rośliny ---------- */
@@ -134,7 +140,7 @@ const Rabata3d = (() => {
      Dwa palce albo prawy przycisk myszy obracają zawsze. Jeden palec obraca, gdy rusza obok rabaty,
      a w narzędziach na dotknięcie (Zaznacz, Jedna, Wypełnij) także na niej: krótki dotyk działa, przeciągnięcie obraca. */
   const brushing = () => tool === 'maluj' || tool === 'gumka', outside = (x, y) => !inside(x, y, -brush / 2 - 12);
-  function middle() { const [a, b] = [...fingers.values()]; return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, a: Math.atan2(b[1] - a[1], b[0] - a[0]) }; }
+  function middle() { const [a, b] = [...fingers.values()]; return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, a: Math.atan2(b[1] - a[1], b[0] - a[0]), d: Math.hypot(b[0] - a[0], b[1] - a[1]) || 1 }; }
   function hold(e) { try { cv.setPointerCapture(e.pointerId); } catch {} }
   function swing(dx, dy, twist = 0) { yaw = yawTo = yaw - dx * .008 + twist; aim(tilt + dy * .22); scale(); }
   function letGo(e) {
@@ -150,11 +156,12 @@ const Rabata3d = (() => {
     relooking = setTimeout(step, 30);
   }
   function press(e) {
+    if (sheet && phone() && e.isPrimary) { panel(false); fingers.clear(); grab = null; return; }
     if (e.isPrimary) { fingers.clear(); grab = null; } const at = [e.clientX, e.clientY]; fingers.set(e.pointerId, at); if (fingers.size > 2) return;
     if (fingers.size === 2) {
       // Drugi palec zamienia malowanie w obracanie. Świeżo zaczęty ślad znika, dłuższy zostaje.
       if (down !== false) { down = false; last = null; if (performance.now() - since < 400) { spots = before; rebuild(); count(); } else commit(before); }
-      hold(e); cursor = null; grab = { two: true, moved: false, ...middle() }; grab.x0 = grab.x; grab.y0 = grab.y; grab.a0 = grab.a; dirty = true; return;
+      hold(e); cursor = null; grab = { two: true, moved: false, ...middle() }; grab.x0 = grab.x; grab.y0 = grab.y; grab.a0 = grab.a; grab.d0 = grab.d; dirty = true; return;
     }
     if (down !== false || grab) return; const c = spot(e), right = e.button === 2; if (e.button && !right) return; q('.hint3').classList.remove('on');
     if (right || !brushing() || outside(...c)) { hold(e); cursor = null; dirty = true; grab = { id: e.pointerId, x: at[0], y: at[1], x0: at[0], y0: at[1], t: 0, v: 0, moved: false, tap: right || brushing() ? null : () => act(e, c) }; return; }
@@ -177,8 +184,9 @@ const Rabata3d = (() => {
     if (fingers.has(e.pointerId)) fingers.set(e.pointerId, [e.clientX, e.clientY]);
     if (grab?.two) {
       if (fingers.size < 2) return; const m = middle(), turn = Math.atan2(Math.sin(m.a - grab.a), Math.cos(m.a - grab.a));
-      if (!grab.moved && Math.hypot(m.x - grab.x0, m.y - grab.y0) < 6 && Math.abs(m.a - grab.a0) < .06) return;
-      if (grab.moved) swing(m.x - grab.x, m.y - grab.y, turn); grab.moved = true; Object.assign(grab, m); return;
+      if (!grab.moved && Math.hypot(m.x - grab.x0, m.y - grab.y0) < 6 && Math.abs(m.a - grab.a0) < .06 && Math.abs(Math.log(m.d / grab.d0)) < .06) return;
+      const b = cv.getBoundingClientRect(); if (!grab.pinch && Math.abs(Math.log(m.d / grab.d0)) > .1) { grab.pinch = true; grab.d = m.d; }
+      if (grab.moved) { const dx = m.x - grab.x, dy = m.y - grab.y; if (zoom > 1 || grab.pinch) { px += dx; py += dy; swing(0, 0, turn); } else swing(dx, dy, turn); if (grab.pinch) zoomTo(zoom * m.d / grab.d, m.x - b.left, m.y - b.top); } grab.moved = true; Object.assign(grab, m); return;
     }
     if (grab) {
       if (e.pointerId !== grab.id) return; if (!grab.moved) { if (Math.hypot(e.clientX - grab.x0, e.clientY - grab.y0) < 8) return; grab.moved = true; grab.x = e.clientX; grab.y = e.clientY; cv.style.cursor = 'grabbing'; return; }
@@ -211,14 +219,24 @@ const Rabata3d = (() => {
   function ui() {
     for (const b of q('.tools3').children) b.setAttribute('aria-pressed', b.dataset.t === tool); for (const b of q('.pal3').children) b.setAttribute('aria-pressed', tool !== 'zaznacz' && sel.has(b.dataset.k));
     q('.panel3 header span').textContent = sel.size > 1 ? `Mieszasz: ${sel.size}` : sel.size ? [...sel.values()][0].name : 'Nic nie wybrano';
+    grip();
     const m = marked(), size = m ? growOf(m) : grow, pill = q('.size3'); pill.hidden = !m; cv.style.cursor = tool === 'zaznacz' ? 'pointer' : '';
     if (m) { q('.panel3 header span').textContent = 'Zaznaczona: ' + who(m).name; pill.querySelector('b').textContent = who(m).name + (m.n > 1 ? ` (${m.n})` : ''); pill.querySelector('span').textContent = `${Math.round(size * 100)}%, wys. ${Math.round(tallOf(who(m)) * size)} cm`; q('[data-size="-1"]').disabled = size <= .5; q('[data-size="1"]').disabled = size >= 2; }
     const [z, a, b] = el.querySelectorAll('.range3 output'); z.textContent = Math.round(size * 100) + '%'; q('[data-i=grow]').value = size * 100; a.textContent = brush + ' cm'; b.textContent = `do ${dens} / m²`; q('[data-i=brush]').value = brush; q('[data-i=dens]').value = dens; q('[data-l=dens]').hidden = apart; q('[data-i=apart]').checked = apart; const mo = q('[data-i=month]'), mt = month ? M[month] : 'wszystko kwitnie'; mo.value = month; mo.setAttribute('aria-valuetext', mt); q('[data-l=month] output').textContent = mt; dirty = true;
   }
+  // Pasek palety na telefonie: co jest wybrane.
+  function grip() {
+    const sg = tool === 'zaznacz', m = marked(), one = m ? who(m) : sg ? null : [...sel.values()][0], key = one && R3.modelOf(one) + one.color; if (key && !icons.has(key)) icons.set(key, makeIcon(one));
+    q('.grip3 i').replaceChildren(...key ? [copy(icons.get(key))] : []); q('.grip3 strong').textContent = m || !sg && sel.size < 2 ? one?.name || 'Wybierz roślinę' : sg ? 'Zaznacz roślinę' : `Wybrane: ${sel.size}`;
+    q('.grip3 small').textContent = m ? 'Zmień jej wielkość' : sg ? 'Dotknij jej na rabacie' : { maluj: `Pędzel ${brush} cm`, gumka: `Gumka ${brush} cm`, jedna: 'Dotknij miejsca na rabacie', wypelnij: 'Dotknij rabaty' }[tool];
+  }
+  function panel(on) { sheet = on; q('.panel3').classList.toggle('open', on); q('.grip3').setAttribute('aria-expanded', on); q('.grip3 b').textContent = on ? 'Gotowe' : 'Rośliny'; scale(); }
   function click(e) {
     const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
     if (d.size) { const s = marked(); if (s) { resize(growOf(s) + d.size * .1); sized(); } }
     else if (d.t) { sized(); tool = d.t; if (tool !== 'zaznacz') mark = ''; ui(); scale(); if (tool === 'zaznacz') say(spots.length ? 'Dotknij rośliny, żeby zmienić jej wielkość.' : 'Rabata jest pusta. Najpierw coś namaluj.'); if (tool === 'wypelnij') say('Dotknij rabaty, żeby ją wypełnić.'); }
+    else if (d.zoom) zoomTo(d.zoom > 0 ? zoom * 1.5 : zoom / 1.5);
+    else if (d.b === 'panel') panel(!sheet);
     else if (d.turn) { yawTo += d.turn * Math.PI / 6; if (still) yaw = yawTo; scale(); }
     else if (d.set) { set = d.set; palette(); ui(); q(`[data-set="${set}"]`).focus(); }
     else if (d.k) { if (auto && !sel.has(d.k)) sel.clear(); auto = false; if (!sel.delete(d.k)) { const p = offer().find(p => kOf(p) === d.k); sel.set(d.k, p); warm(p); } if (tool === 'gumka' || tool === 'zaznacz') { tool = 'maluj'; mark = ''; scale(); } ui(); }
@@ -265,16 +283,19 @@ const Rabata3d = (() => {
   function build() {
     el = document.createElement('div'); el.id = 'b3'; el.hidden = true; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Rabata w 3D'); el.innerHTML = HTML; document.body.append(el);
     cv = q('canvas'); g = cv.getContext('2d'); base = document.createElement('canvas'); bg = base.getContext('2d'); scene = document.createElement('canvas'); sg = scene.getContext('2d'); under = document.createElement('canvas'); ug = under.getContext('2d'); el.addEventListener('pointerdown', wake); el.addEventListener('keydown', wake);
-    cv.addEventListener('pointerdown', press); cv.addEventListener('pointermove', move); cv.addEventListener('pointerup', lift); cv.addEventListener('pointercancel', lift); cv.addEventListener('contextmenu', e => e.preventDefault()); cv.addEventListener('pointerleave', () => { if (down === false) { cursor = null; dirty = true; } });
+    cv.addEventListener('pointerdown', press); cv.addEventListener('pointermove', move); cv.addEventListener('pointerup', lift); cv.addEventListener('pointercancel', lift); cv.addEventListener('contextmenu', e => e.preventDefault()); cv.addEventListener('wheel', e => { e.preventDefault(); const b = cv.getBoundingClientRect(); zoomTo(zoom * Math.exp(-e.deltaY * (e.deltaMode ? .05 : .0015)), e.clientX - b.left, e.clientY - b.top); }, { passive: false }); cv.addEventListener('pointerleave', () => { if (down === false) { cursor = null; dirty = true; } });
     el.addEventListener('click', click); el.addEventListener('input', slide); el.addEventListener('change', e => { if (e.target.dataset.i === 'grow') sized(); }); el.addEventListener('keydown', e => { if (e.key === 'Escape' && bed) leave3d(bed.id); }); new ResizeObserver(fit).observe(q('.stage3'));
   }
+  let tilted = true;
+  // Na wysokim ekranie długa rabata ustawia się tak, żeby była jak największa.
+  function upright() { tilted = vw < vh; let best = [0, yaw]; for (const y of [yaw, 0, -.2, .2, -.45, .45, -.8, .8, -1.12, 1.12, -1.4, 1.4]) { yaw = y; scale(); if (F > best[0] * 1.04) best = [F, y]; } yaw = yawTo = best[1]; scale(); }
   function open(id) {
     const b = items.get(id); if (!b || b.deleted || b.type !== 'bed') return false; if (!R3.ready()) return false; if (!el) build();
-    bed = b; still = !moving(); rise = !still; gust = slow = 0; list = []; wake(); rings.clear(); W = b.w; H = b.h; CAM = Math.max(620, 2.2 * Math.max(W, H)); spots = (b.spots || []).slice(); past = []; sel = new Map(); born.clear(); down = false; cursor = null; tool = 'maluj'; mark = ''; sizing = null; tall = 0; queue = []; fingers.clear(); grab = null; clearTimeout(relooking); clearTimeout(seasoning); month = shown = 0; aim(40); if (look !== 40) { R3.forget(look); look = 40; }
+    bed = b; still = !moving(); rise = !still; gust = slow = 0; list = []; wake(); rings.clear(); W = b.w; H = b.h; CAM = Math.max(620, 2.2 * Math.max(W, H)); spots = (b.spots || []).slice(); past = []; sel = new Map(); born.clear(); down = false; cursor = null; tool = 'maluj'; mark = ''; sizing = null; tall = 0; queue = []; fingers.clear(); grab = null; clearTimeout(relooking); clearTimeout(seasoning); month = shown = 0; zoom = 1; px = py = 0; if (phone() && spots.length) tool = 'zaznacz'; aim(40); if (look !== 40) { R3.forget(look); look = 40; }
     yaw = yawTo = innerWidth < 700 && W > H ? -1.12 : -.45; const r = R3.rnd(7), n = Math.min(9000, Math.round(W * H * .093)), big = Math.max(1, Math.sqrt(W * H * .093 / n)); clods = Array.from({ length: n }, () => [r() * W, r() * H, (.5 + r() * r() * 2.6) * big, r(), r() * 3]);
     el.hidden = false; document.body.classList.add('b3-on'); for (const x of document.body.children) if (x !== el && x.id !== 'toast' && x.id !== 'dlg') x.inert = true;
     rebuild(); tall = tallest(); grow = 1; set = mine().length || spots.length ? 'moje' : 'bylina'; cv.setAttribute('aria-label', `Rabata ${b.name}. Maluj po niej palcem albo myszą.`);
-    const first = offer()[0]; auto = !!first; if (first) sel.set(kOf(first), first); palette(); ui(); if (first) warm(first); fit(); cancelAnimationFrame(loop); loop = requestAnimationFrame(frame); q('[data-b=close]').focus({ preventScroll: true }); if (!spots.length) say('Wybierz rośliny z palety i maluj po ziemi.'); else if (!localStorage.getItem('obrot3d')) say('Przeciągnij obok rabaty albo dwoma palcami, żeby ją obrócić.'); return true;
+    const first = offer()[0]; auto = !!first; if (first) sel.set(kOf(first), first); palette(); panel(false); ui(); if (first) warm(first); fit(); if (phone()) upright(); zoomed(); cancelAnimationFrame(loop); loop = requestAnimationFrame(frame); q('[data-b=close]').focus({ preventScroll: true }); if (!spots.length) say('Wybierz rośliny z palety i maluj po ziemi.'); else if (!localStorage.getItem('obrot3d')) say(phone() ? 'Przeciągnij palcem, żeby obrócić. Dwoma palcami przybliżysz.' : 'Przeciągnij obok rabaty, żeby ją obrócić. Kółkiem myszy przybliżysz.'); return true;
   }
   function close() { if (!bed) return; sized(); if (down !== false) { down = false; commit(before); } grab = null; fingers.clear(); clearTimeout(relooking); clearTimeout(seasoning); bed = null; el.hidden = true; cancelAnimationFrame(loop); document.body.classList.remove('b3-on'); for (const x of document.body.children) x.inert = false; return saving; }
   return { open, close };
