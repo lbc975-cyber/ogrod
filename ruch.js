@@ -6,13 +6,6 @@ const Ruch = (() => {
   const petals = (n, r, w, c, turn, from) => Array.from({ length: n }, (_, i) => `<g transform="rotate(${turn + i * 360 / n} 100 84)"><path class="petal" style="--i:${from + i}" d="M100 84C${100 - w} ${84 - r * .45} ${100 - w * .8} ${84 - r} 100 ${84 - r}C${100 + w * .8} ${84 - r} ${100 + w} ${84 - r * .45} 100 84z" fill="${c}"/></g>`).join('');
   const flower = () => `<svg class="bloom" viewBox="0 0 200 230" aria-hidden="true"><g class="stem"><path d="M100 226C96 180 103 140 100 90" fill="none" stroke="#586b46" stroke-width="6" stroke-linecap="round"/><path d="M99 186C72 186 56 170 50 150c26-2 44 10 49 36zM101 164c24-2 40-16 45-36-24 0-42 12-45 36z" fill="#6f845a"/></g>${petals(8, 66, 30, '#c9694e', 0, 0)}${petals(8, 48, 22, '#dd8a6c', 22.5, 5)}<circle class="heart" cx="100" cy="84" r="13" fill="#e2ab45"/></svg>`;
 
-  // Kwiat przy starcie: raz na uruchomienie, nie zasłania dotyku i sam znika.
-  function splash() {
-    if (!moving() || sessionStorage.getItem('start') || location.search || !['', '#/dzis'].includes(location.hash) || !localStorage.getItem('dedykacja')) return;
-    sessionStorage.setItem('start', '1'); const d = document.createElement('div'); d.id = 'start'; d.setAttribute('aria-hidden', 'true'); d.innerHTML = flower(); document.body.append(d);
-    addEventListener('pointerdown', () => d.remove(), { once: true }); setTimeout(() => d.remove(), 2300);
-  }
-
   // Listki po odhaczeniu. Ten plik słucha przed app.js, więc pole jest jeszcze na swoim miejscu.
   let done = '';
   function burst(x, y) {
@@ -52,5 +45,5 @@ const Ruch = (() => {
     const t = document.startViewTransition(() => { named.splice(0).forEach(e => e.style.viewTransitionName = ''); draw(); name(into ? hero() : card(from)); });
     t.ready.catch(() => {}); t.finished.catch(() => {}).then(() => named.forEach(e => e.style.viewTransitionName = '')); return t.updateCallbackDone;
   }
-  return { flower, splash, after, go, setting: () => `<div class="card"><h2>Animacje</h2><label class="tick"><input type="checkbox" id="ruchsw" ${localStorage.getItem('ruch') === '0' ? '' : 'checked'}><span>Rozkwitanie, wiatr na rabacie, pogoda i płynne przejścia</span></label>${calm.matches ? '<p class="soft">Teraz animacje są wyłączone, bo urządzenie ma włączone ograniczenie ruchu.</p>' : ''}</div>` };
+  return { flower, after, go, setting: () => `<div class="card"><h2>Animacje</h2><label class="tick"><input type="checkbox" id="ruchsw" ${localStorage.getItem('ruch') === '0' ? '' : 'checked'}><span>Rozkwitanie, wiatr na rabacie, pogoda i płynne przejścia</span></label>${calm.matches ? '<p class="soft">Teraz animacje są wyłączone, bo urządzenie ma włączone ograniczenie ruchu.</p>' : ''}</div>` };
 })();

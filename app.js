@@ -194,15 +194,15 @@ function alertCard() {
 }
 
 // ---------- dedykacja i ochrona danych ----------
-// Tekst widać przy pierwszym otwarciu; adres z „?prezent” pokazuje go ponownie. Strona jest publiczna, więc bez nazwisk.
+// Tekst widać przy każdym uruchomieniu aplikacji, raz na uruchomienie (sessionStorage), nie po odświeżeniu. Strona jest publiczna, więc bez nazwisk.
 const GIFT = {
   title: 'Dla Ciebie',
-  text: ['Niech ten ogród rośnie razem z Tobą.', 'Zapisuj tu swoje kwiaty, planuj rabaty i zbieraj najładniejsze chwile z każdej pory roku.'],
+  text: ['Niech ten ogród napawa Cię radością.', 'Zapisuj tu swoje kwiaty, planuj rabaty i zbieraj najładniejsze chwile z każdej pory roku.'],
   sign: 'Z miłością',
 };
 function gift() {
   open(`<div class="fan" aria-hidden="true">${['tulipan', 'magnolia', 'roza-rabatowa'].map(i => `<div class="sheet"><img src="ryciny/${i}.jpg" alt=""></div>`).join('')}${moving() ? Ruch.flower() : ''}</div><h2>${esc(GIFT.title)}</h2>${GIFT.text.map(t => `<p>${esc(t)}</p>`).join('')}<p class="sign">${esc(GIFT.sign)}</p><button class="main" data-act="enter">Wejdź do ogrodu</button>`, 'gift');
-  dlg.addEventListener('close', () => localStorage.setItem('dedykacja', today()), { once: true });
+  dlg.addEventListener('close', () => sessionStorage.setItem('dedykacja', '1'), { once: true });
 }
 // Przeglądarka może skasować dane, gdy brakuje miejsca, chyba że zgodzi się je chronić. Kopii to nie zastępuje.
 let safe = null;
@@ -1422,14 +1422,13 @@ addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = 
 addEventListener('appinstalled', () => guard(true));
 
 (async () => {
-  Ruch.splash();
   try { await openDb(); } catch (e) { console.error(e); $('#view').innerHTML = empty('Nie mogę otworzyć zapisanych danych', 'Sprawdź, czy przeglądarka nie działa w trybie prywatnym, i odśwież stronę.', ''); return; }
   // „Udostępnij” z aplikacji YouTube trafia tutaj (share_target w manifeście).
   const q = new URLSearchParams(location.search), shared = ['url', 'text', 'title'].map(k => q.get(k)).filter(Boolean).join(' ');
   if (shared) history.replaceState(null, '', location.pathname + '#/filmy');
-  if (q.has('prezent')) { localStorage.removeItem('dedykacja'); history.replaceState(null, '', location.pathname + '#/dzis'); }
+  if (q.has('prezent')) { sessionStorage.removeItem('dedykacja'); history.replaceState(null, '', location.pathname + '#/dzis'); }
   render(); weather(); sync3d(); guard();
-  if (!shared && !localStorage.getItem('dedykacja')) gift();
+  if (!shared && !sessionStorage.getItem('dedykacja')) gift();
   if (shared) { const v = videoId(shared); filmForm('', '', v ? 'https://youtu.be/' + v : '', v && !videoId(q.get('title') || '') ? q.get('title') || '' : ''); if (!v) toast('W udostępnionej treści nie ma linku do filmu'); }
   // Po pobraniu nowej wersji odśwież stronę sam, ale nie przerywaj wypełniania formularza.
   if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange', () => dlg.open ? dlg.addEventListener('close', () => setTimeout(() => location.reload(), 1500), { once: true }) : location.reload(), { once: true });
