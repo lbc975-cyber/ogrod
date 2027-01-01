@@ -30,9 +30,15 @@ function write(store, fn) {
 }
 async function save(item) { item = { ...item, updated: Date.now() }; await write('items', s => s.put(item)); items.set(item.id, item); return item; }
 async function remove(id) {
-  const it = items.get(id); if (!it) return;
+  const it = items.get(id); if (!it || it.deleted) return; const photos = [];
+  for (const k of photoIds(it)) { const p = await req(db.transaction('photos').objectStore('photos').get(k)); if (p) photos.push(p); }
   await save({ id, type: it.type, deleted: true });
-  await dropPhotos(photoIds(it));
+  await dropPhotos(photoIds(it)); return { it, photos };
+}
+// Przywraca to, co oddało remove. Nowa data zmiany sprawia, że wpis wraca też na innych urządzeniach.
+async function giveBack(gone) {
+  const ph = gone.flatMap(g => g.photos); if (ph.length) await write('photos', s => ph.forEach(p => s.put(p)));
+  for (const g of gone) await save(g.it);
 }
 const photoIds = it => [...(it.photos || []), ...(it.photo ? [it.photo] : [])];
 async function dropPhotos(ids) {
@@ -116,7 +122,7 @@ function tasksFor(m, year) {
   for (const p of plants()) if (p.species && !p.quiet) seen.set(p.species, [...(seen.get(p.species) || []), p]);
   for (const [id, ps] of seen) {
     const s = species(id); if (!s) continue;
-    s.tasks.forEach(([ms, text, rep], i) => { if (ms.includes(m)) out.push({ key: `d:${year}:${id}:${i}${rep ? ':' + m : ''}`, who: ps.map(p => p.name).join(', '), text, p: ps[0], n: ps.length, rep: !!rep, last: !ms.includes(m % 12 + 1) }); });
+    s.tasks.forEach(([ms, text, rep], i) => { if (ms.includes(m)) out.push({ key: `d:${year}:${id}:${i}${rep ? ':' + m : ''}`, who: [...new Set(ps.map(p => p.name))].join(', '), text, p: ps[0], n: ps.length, rep: !!rep, last: !ms.includes(m % 12 + 1) }); });
   }
   for (const t of list('task')) if (t.months.includes(m)) { const p = items.get(t.plant); out.push({ key: `d:${year}:${t.id}:${m}`, who: p && !p.deleted ? p.name : 'Moja praca', p: p && !p.deleted ? p : null, text: t.text, own: t.id }); }
   return out;
@@ -379,7 +385,7 @@ function vPlants() {
 const vExplore = () => [title('Odkrywaj'), `<button class="scan" data-act="identify"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V4h4M17 4h4v4M21 16v4h-4M7 20H3v-4M12 17v-6M12 13c-3 0-4-2-4-4 3 0 4 2 4 4zM12 11c0-2 1-4 4-4 0 3-2 4-4 4z"/></svg><span><strong>Rozpoznaj roślinę</strong>Zrób zdjęcie i sprawdź, co rośnie w ogrodzie</span></button>${search('Szukaj gatunku')}<div id="grid" class="stack">${exploreGrid()}</div>`];
 
 const whenOf = ms => ms.length > 2 && ms.at(-1) - ms[0] === ms.length - 1 ? `${MS[ms[0]]}–${MS[ms.at(-1)]}` : ms.map(m => MS[m]).join(', ');
-const schedule = rows => `<div class="plan">${[...rows].sort((a, b) => a[0][0] - b[0][0]).map(([ms, t, id]) => `<div><b>${whenOf(ms)}</b><p>${esc(t)}${id ? ` <button class="x" data-act="del" data-id="${esc(id)}" data-what="tę pracę">Usuń</button>` : ''}</p></div>`).join('')}</div>`;
+const schedule = rows => `<div class="plan">${[...rows].sort((a, b) => a[0][0] - b[0][0]).map(([ms, t, id]) => `<div class="${['zima', 'wiosna', 'lato', 'jesien'][Math.floor(ms[0] % 12 / 3)]}"><b>${whenOf(ms)}</b><p>${esc(t)}${id ? ` <button class="x" data-act="del" data-id="${esc(id)}" data-what="tę pracę">Usuń</button>` : ''}</p></div>`).join('')}</div>`;
 const bloomBar = (bloom, color) => bloom?.length ? `<section class="card"><h2>Kwitnienie</h2><div class="months">${ALL.map(m => `<span ${bloom.includes(m) ? `style="--c:${esc(color)}"` : ''}>${MS[m]}</span>`).join('')}</div></section>` : '';
 const facts = rows => `<dl class="facts">${rows.filter(r => r[1]).map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
 const channels = q => `<section><h2>Poszukaj w ulubionych kanałach</h2><div class="chips">${CHANNELS.map(c => `<a href="${c.url}/search?query=${encodeURIComponent(q.replace(/\s*\(.*?\)/g, '').replace(/ (lub|i) .*/, ''))}" target="_blank" rel="noopener">${esc(c.name)}</a>`).join('')}</div></section>`;
@@ -433,7 +439,7 @@ function vPlant(id) {
   const rows = [...(s?.tasks || []).map(([ms, t]) => [ms, t]), ...own.map(t => [t.months, t.text, t.id])];
   const T = {
     opieka: () => `${harmCard(p.species)}<section>${row('woda', 'Podlewanie', !n ? ownTime(p) ? 'Wyłączone' : EARLY.includes(p.species) ? 'Wystarcza wiosenna wilgoć' : 'Wyłączone' : !waterTime(p) ? `${inDays(n)}, ${often(p) ? 'od kwietnia do października' : 'od maja do września'}` : p.watered === today() ? 'Dziś podlane' : d <= 0 ? 'Sprawdź dziś ziemię' : `Za ${d} ${d === 1 ? 'dzień' : 'dni'}`, sw('water', p, n > 0, 'Przypominaj o podlewaniu'))}
-      ${n ? `<div class="two"><label class="f">Jak często<select data-every="${esc(id)}">${autoOf(p) ? `<option value="">Samo dobiera: ${inDays(autoOf(p))}</option>` : ''}${[...new Set([1, 2, 3, 4, 5, 7, 10, 14, 21, 28, n])].sort((a, b) => a - b).map(x => `<option value="${x}" ${ownTime(p) && x === n ? 'selected' : ''}>${inDays(x)}</option>`).join('')}</select></label><button data-act="calc" data-id="${esc(id)}">${p.dose ? esc(p.dose) : 'Ile wody?'}</button></div><p class="soft">${ownTime(p) ? 'Twój własny odstęp. Deszcz go nie zmienia, więc pasuje do donic.' : young(p) ? 'Młoda roślina: przez dwa lata od posadzenia potrzebuje regularnej wody. Porządny deszcz się liczy.' : `Zadomowiona roślina potrzebuje wody tylko w suszę.${p.planted ? '' : ' Jeśli rośnie krócej niż dwa lata, wpisz w edycji datę posadzenia.'}`}</p>` : ''}
+      ${n ? `<div class="two czesto"><label class="f">Jak często<select data-every="${esc(id)}">${autoOf(p) ? `<option value="">Samo dobiera: ${inDays(autoOf(p))}</option>` : ''}${[...new Set([1, 2, 3, 4, 5, 7, 10, 14, 21, 28, n])].sort((a, b) => a - b).map(x => `<option value="${x}" ${ownTime(p) && x === n ? 'selected' : ''}>${inDays(x)}</option>`).join('')}</select></label><button data-act="calc" data-id="${esc(id)}">${p.dose ? esc(p.dose) : 'Ile wody?'}</button></div><p class="soft">${ownTime(p) ? 'Twój własny odstęp. Deszcz go nie zmienia, więc pasuje do donic.' : young(p) ? 'Młoda roślina: przez dwa lata od posadzenia potrzebuje regularnej wody. Porządny deszcz się liczy.' : `Zadomowiona roślina potrzebuje wody tylko w suszę.${p.planted ? '' : ' Jeśli rośnie krócej niż dwa lata, wpisz w edycji datę posadzenia.'}`}</p>` : ''}
       ${s ? row('praca', 'Prace sezonowe', p.quiet ? 'Nie pokazuj ich na liście' : 'Pojawiają się na liście „Do zrobienia”', sw('quiet', p, !p.quiet, 'Pokazuj prace sezonowe')) : ''}</section>
       <section><div class="head"><h2 class="lead">${ico('kalendarz')}Kalendarz prac</h2><button class="small" data-act="task" data-plant="${esc(id)}">Dodaj pracę</button></div>${rows.length ? schedule(rows) : '<p class="soft">Dla tej rośliny nie ma gotowych prac. Dodaj własne.</p>'}</section>${harmCard(p.species, true)}${planting(p.species)}`,
     zdrowie: () => bad ? `<section class="diag"><em class="sick">Rozpoznanie</em><h2>${bad[0]}</h2><p>${bad[1]}</p><h3>Co zrobić</h3><p>${bad[2]}</p><button data-act="diag" data-id="${esc(id)}" data-k="">Usuń rozpoznanie</button></section>`
@@ -502,7 +508,7 @@ function compare(es) {
 function entryCard(e) {
   const p = items.get(e.plant);
   return `<article class="card"><div class="head"><div><h3>${fmt(e.date)}</h3><p class="soft">${p && !p.deleted ? `<a href="#/roslina/${esc(p.id)}">${esc(p.name)}</a>` : ''}${p && !p.deleted && e.place ? ', ' : ''}${esc(e.place || '')}</p></div>
-  <div><button class="x" data-act="entry" data-id="${esc(e.id)}">Edytuj</button><button class="x" data-act="del" data-id="${esc(e.id)}" data-what="ten wpis">Usuń</button></div></div>
+  <div class="czyny"><button class="x" data-act="entry" data-id="${esc(e.id)}">Edytuj</button><button class="x" data-act="del" data-id="${esc(e.id)}" data-what="ten wpis">Usuń</button></div></div>
   ${e.text ? `<p class="text">${esc(e.text)}</p>` : ''}${e.photos?.length ? `<div class="photos">${e.photos.map(i => `<button data-act="photo" data-id="${esc(i)}" aria-label="Powiększ zdjęcie"><img data-photo="${esc(i)}" alt="Zdjęcie z ${fmt(e.date)}"></button>`).join('')}</div>` : ''}</article>`;
 }
 const places = () => [...new Set([...list('plant'), ...list('entry'), ...list('bed').map(b => ({ place: b.name }))].map(i => i.place).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pl'));
@@ -519,7 +525,7 @@ function filmCard(f) {
   const p = items.get(f.plant), u = `https://www.youtube.com/watch?v=${encodeURIComponent(f.video)}`;
   return `<article class="card"><a class="thumb" href="${u}" target="_blank" rel="noopener" aria-label="Otwórz film ${esc(f.title)}"><img src="https://i.ytimg.com/vi/${encodeURIComponent(f.video)}/mqdefault.jpg" alt="" loading="lazy"></a>
   <div class="body"><h3><a href="${u}" target="_blank" rel="noopener">${esc(f.title)}</a></h3>${f.author ? `<p class="soft">${esc(f.author)}</p>` : ''}${p && !p.deleted ? `<p class="soft">Roślina: <a href="#/roslina/${esc(p.id)}">${esc(p.name)}</a></p>` : ''}${f.note ? `<p class="text">${esc(f.note)}</p>` : ''}
-  <div><button class="x" data-act="film" data-id="${esc(f.id)}">Edytuj</button><button class="x" data-act="del" data-id="${esc(f.id)}" data-what="ten film z listy">Usuń</button></div></div></article>`;
+  <div class="czyny"><button class="x" data-act="film" data-id="${esc(f.id)}">Edytuj</button><button class="x" data-act="del" data-id="${esc(f.id)}" data-what="ten film z listy">Usuń</button></div></div></article>`;
 }
 function vFilms() {
   const fs = list('film').sort((a, b) => (b.added || 0) - (a.added || 0));
@@ -554,7 +560,7 @@ function render(focus) {
   const V = { pory: () => vSeasons(id), zielnik: vSheets, spacer: vWalk, dzis: vToday, rosliny: vPlants, roslina: () => vPlant(id), odkrywaj: vExplore, gatunek: () => vSpecies(id), plan: vPlan, rabata: () => vBed(id), zakupy: () => vShop(id), album: () => vAlbum(id), etykiety: () => vTags(id), dziennik: vJournal, filmy: vFilms, ustawienia: vSettings };
   const v = $('#view'), h = $('#title'), [head, body] = (V[r] || vToday)(); document.body.classList.toggle('hero-on', head.startsWith('<div class="hero')); h.innerHTML = head; v.innerHTML = body; hydrate(h); hydrate(v); if (side && $('.bedwrap')) $('.bedwrap').scrollLeft = side;
   // Dotknięta roślina ma się przesuwać, a nie przewijać stronę.
-  $('[data-bed]')?.addEventListener('touchstart', e => { if (e.target.closest('[data-spot]')) e.preventDefault(); }, { passive: false });
+  $('[data-bed]')?.addEventListener('touchstart', e => { if (moveOn && e.target.closest('[data-spot]')) e.preventDefault(); }, { passive: false });
   document.body.classList.toggle('bed-on', r === 'rabata'); document.body.classList.toggle('bez-plusa', ['zakupy', 'ustawienia', 'filmy'].includes(r));
   const on = { pory: 'plan', zielnik: 'dzis', spacer: 'dzis', rosliny: 'dzis', roslina: 'dzis', gatunek: 'odkrywaj', rabata: 'plan', zakupy: 'plan', album: 'dziennik', etykiety: 'dzis' }[r] || (V[r] ? r : 'dzis');
   document.querySelectorAll('[data-nav]').forEach(a => a.dataset.nav === on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
@@ -569,7 +575,11 @@ function render(focus) {
 document.addEventListener('wheel', e => { const r = e.target.closest?.('.rzad'); if (!r || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY) || r.scrollWidth - r.clientWidth < 4) return; e.preventDefault(); r.scrollLeft += Math.sign(e.deltaY) * Math.max(90, Math.abs(e.deltaY)); }, { passive: false });
 // Przycisk „+” chowa się przy przewijaniu w dół, a wraca przy ruchu w górę.
 let lastY = 0; addEventListener('scroll', () => { const y = Math.max(0, scrollY), d = y - lastY; if (Math.abs(d) < 8) return; document.body.classList.toggle('w-dol', d > 0 && y > 60); lastY = y; }, { passive: true });
-let tt; function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('on'), 3500); }
+let tt; function toast(t, back) {
+  const e = $('#toast'), hide = () => { e.classList.remove('on', 'cofka'); e.querySelector('button')?.remove(); }; clearTimeout(tt); hide(); e.textContent = t;
+  if (back) { const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Cofnij'; b.onclick = () => { clearTimeout(tt); hide(); Promise.resolve().then(back).catch(fail); }; e.append(b); e.classList.add('cofka'); }
+  e.classList.add('on'); tt = setTimeout(hide, back ? 10000 : 3500);
+}
 
 // ---------- formularze ----------
 const dlg = $('#dlg');
@@ -584,6 +594,7 @@ function plantForm(id) {
   open(`<form data-form="plant" data-id="${esc(id || '')}" data-now="${esc(p.species || '')}"><h2>${id ? 'Edytuj roślinę' : 'Dodaj roślinę'}</h2>
   <label class="f">Nazwa lub odmiana<input name="name" required maxlength="80" list="nazwy" autocomplete="off" placeholder="np. Hortensja Limelight" value="${esc(p.name)}"><datalist id="nazwy">${[...CATALOG].sort(byName).map(c => `<option value="${esc(c.name)}">`).join('')}</datalist></label>
   <div id="kindhelp" role="status"></div>
+  <details class="wiecej" ${id ? 'open' : ''}><summary>Więcej szczegółów</summary><div>
   <label class="f">Gatunek<select name="species"><option value="">Inna, nie ma jej na liście</option>${Object.entries(GROUPS).map(([g, n]) => { const c = CATALOG.filter(x => x.group === g).sort(byName); return c.length ? `<optgroup label="${n}">${c.map(x => `<option value="${x.id}" ${x.id === p.species ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>` : ''; }).join('')}</select></label>
   ${placeInput(p.place)}
   <label class="f">Zdjęcie<input type="file" name="photo" accept="image/*"></label>
@@ -592,7 +603,7 @@ function plantForm(id) {
   <label class="f">Rodzaj<select name="group">${Object.entries(GROUPS).map(([g, n]) => `<option value="${g}" ${g === p.group ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
   ${monthPick(p.bloom || [], 'Kiedy kwitnie')}
   <label class="f">Kolor kwiatów lub liści<input type="color" name="color" value="${esc(p.color)}"></label>
-  <label class="f">Notatki<textarea name="notes" maxlength="3000">${esc(p.notes)}</textarea></label>${buttons('Zapisz roślinę')}</form>`);
+  <label class="f">Notatki<textarea name="notes" maxlength="3000">${esc(p.notes)}</textarea></label></div></details>${buttons('Zapisz roślinę')}</form>`);
   if (id && !p.species) plantHint($('form', dlg), true);
 }
 function entryForm(id, plant) {
@@ -647,7 +658,7 @@ async function idSend() {
   } finally { if (run === idRun) btn.disabled = false; }
 }
 function idPick(i) {
-  const h = idHits[i], t = new DataTransfer(); t.items.add(idFile); plantForm(); const f = $('[data-form=plant]', dlg), box = $('#kindhelp'); f.photo.files = t.files; f.name.value = h.name;
+  const h = idHits[i], t = new DataTransfer(); t.items.add(idFile); plantForm(); const f = $('[data-form=plant]', dlg), box = $('#kindhelp'); $('.wiecej', dlg).open = true; f.photo.files = t.files; f.name.value = h.name;
   f.notes.value = `Rozpoznane ze zdjęcia przez Pl@ntNet: ${h.latin}, pewność ${Math.round(h.score * 100)}%.`;
   const chips = (l, text) => `<p class="soft">${text}</p><div class="chips">${l.slice(0, 8).map(x => `<button type="button" data-act="kindis" data-k="${x.id}">${esc(x.name)}</button>`).join('')}</div>`;
   if (h.same.length === 1) ACT.kindis({ k: h.same[0].id }); else box.innerHTML = h.same.length ? chips(h.same, 'Który to gatunek? Dzięki temu pojawią się porady i prace.') : h.near.length ? chips(h.near, 'Tego gatunku nie ma w katalogu. Możesz użyć porad dla spokrewnionego:') : '<p class="soft">Tego gatunku nie ma w katalogu. Roślina zapisze się bez gotowych porad. Możesz niżej wybrać podobny gatunek.</p>';
@@ -788,11 +799,12 @@ const ACT = {
   notown: async () => { const { city, lat, lon, ...c } = config(); await save(c); wx = null; localStorage.removeItem('pogoda'); render(); },
   lens: async () => { if (navigator.canShare?.({ files: [idFile] })) { try { await navigator.share({ files: [idFile] }); } catch (e) { if (e.name !== 'AbortError') throw e; } } else Object.assign(document.createElement('a'), { href: 'https://images.google.com/', target: '_blank', rel: 'noopener' }).click(); /* window.open to tutaj własne okienko open() */ },
   idrun: idSend, idpick: d => idPick(+d.k), nokey: () => { localStorage.removeItem('plantnet'); render(); toast('Usunięto klucz'); },
-  idadd: () => { const t = new DataTransfer(); t.items.add(idFile); plantForm(); $('[name=photo]', dlg).files = t.files; },
+  idadd: () => { const t = new DataTransfer(); t.items.add(idFile); plantForm(); $('.wiecej', dlg).open = true; $('[name=photo]', dlg).files = t.files; },
   month: d => { month = +d.m; render(); $(`[data-m="${month}"]`).focus(); }, demo: async () => { await demo(); render(); },
-  undemo: async () => { for (const i of [...items.values()].filter(i => i.demo && !i.deleted)) await remove(i.id); render(); toast('Usunięto przykładowe rośliny'); },
-  del: d => open(`<h2>Usunąć ${esc(d.what)}?</h2><p>Tego nie da się cofnąć.</p><br><div class="row"><button class="main" data-act="delyes" data-id="${esc(d.id)}">Usuń</button><button data-act="close">Anuluj</button></div>`),
-  delyes: async d => { const t = items.get(d.id)?.type; await remove(d.id); dlg.close(); if (t === 'plant') location.hash = '#/rosliny'; if (t === 'bed') location.hash = '#/plan'; render(); toast('Usunięto'); },
+  undemo: async () => { const gone = []; for (const i of [...items.values()].filter(i => i.demo && !i.deleted)) gone.push(await remove(i.id)); render(); toast('Usunięto przykładowe rośliny', async () => { await giveBack(gone); render(); toast('Przywrócono przykładowe rośliny'); }); },
+  del: d => open(`<h2>Usunąć ${esc(d.what)}?</h2><p>Zaraz po usunięciu możesz to jeszcze cofnąć.</p><br><div class="row"><button class="main" data-act="delyes" data-id="${esc(d.id)}">Usuń</button><button data-act="close">Anuluj</button></div>`),
+  delyes: async d => { const t = items.get(d.id)?.type, gone = await remove(d.id); dlg.close(); if (!gone) return render(); if (t === 'plant') location.hash = '#/rosliny'; if (t === 'bed') location.hash = '#/plan'; render();
+    toast('Usunięto', async () => { await giveBack([gone]); if (t === 'plant') location.hash = '#/roslina/' + d.id; if (t === 'bed') location.hash = '#/rabata/' + d.id; render(); toast('Przywrócono'); }); },
   photo: d => open(`<img data-photo="${esc(d.id)}" alt="Powiększone zdjęcie"><button data-act="close">Zamknij</button>`, 'photo'),
   export: exportAll, import: () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = () => i.files[0] && importAll(i.files[0]).catch(fail); i.click(); },
   gift, enter: () => { dlg.close(); guard(true); }, copylater: () => { localStorage.setItem('kopia-pozniej', today()); render(); },
@@ -833,7 +845,7 @@ document.addEventListener('input', e => { if (e.target.id === 'q') { filter = e.
 // ---------- plan ogrodu ----------
 // Rabata: wymiary w cm i lista miejsc {id, plant, species, x, y, n}. Miejsce bez rośliny z ogrodu to roślina planowana.
 const SPACE = { krzew: 100, roza: 50, bylina: 35, trawa: 60, cebulowe: 15, pnacze: 100, drzewo: 250, iglak: 80, trawnik: 100 };
-let planTab = '', pick = '', seek = false, flash = false, bloomPlace = '', drag = null, clipNo = 0;
+let moveOn = false, planTab = '', pick = '', seek = false, flash = false, bloomPlace = '', drag = null, clipNo = 0;
 const beds = () => list('bed').sort(byName);
 function who(s) {
   const p = items.get(s.plant); if (p && !p.deleted && p.type === 'plant') return p;
@@ -987,8 +999,8 @@ function vBed(id) {
   if (!b || b.deleted || b.type !== 'bed') return [title('Plan ogrodu'), empty('Nie ma takiej rabaty', 'Mogła zostać usunięta.', '<a class="btn" href="#/plan">Wróć do planu</a>')];
   const ss = spotsOf(b), s = ss.find(x => x.id === pick), no = numbers(b), bad = badCount(b), shots = journal().filter(e => e.place === b.name && !e.plant).flatMap(e => (e.photos || []).map(x => ({ id: x, date: e.date }))).reverse().slice(0, 12);
   const legend = [...no].map(([k, n]) => { const all = ss.filter(x => keyOf(x) === k), p = who(all[0]); return `<button data-act="pick" data-k="${esc(k)}" aria-pressed="${!!s && keyOf(s) === k}"><b>${n}</b>${ava(p)}<span><strong>${esc(p.name)}</strong><small>${pieces(all.reduce((a, x) => a + x.n, 0))}, co ${gapOf(p)} cm${p.planned ? ', planowana' : ''}</small></span></button>`; }).join('');
-  return [`<div class="bar2 flat"><a class="round" href="#/plan" aria-label="Wróć do planu">‹</a><h1>${esc(b.name)}</h1><button class="ghost" data-act="bed" data-id="${esc(id)}">Edytuj</button></div>`, `<section class="draw"><p class="edge">tył rabaty</p><div class="bedwrap">${bedSvg(b, true)}</div><p class="edge">przód rabaty</p><p class="soft mid">Wymiary ${metres(b.w)} × ${metres(b.h)} m, powierzchnia ${about(b)}. ${gridNote(b)}.</p></section>
-  ${s ? spotCard(b, s) : `<p class="say">${ss.length ? 'Przesuń roślinę palcem, a zobaczysz odległości w centymetrach. Dotknij jej numeru, aby poprawić nazwę albo zmienić liczbę sztuk.' : 'Rabata jest pusta. Dodaj pierwszą roślinę albo namaluj je w widoku 3D.'}</p>`}
+  return [`<div class="bar2 flat"><a class="round" href="#/plan" aria-label="Wróć do planu">‹</a><h1>${esc(b.name)}</h1><button class="ghost" data-act="bed" data-id="${esc(id)}">Edytuj</button></div>`, `<section class="draw">${ss.length ? `<div class="ukl"><button class="small ${moveOn ? 'main' : ''}" data-act="arrange">${moveOn ? 'Gotowe' : 'Przesuwaj rośliny'}</button>${moveOn ? '<p class="soft">Przeciągnij roślinę w nowe miejsce.</p>' : ''}</div>` : ''}<p class="edge">tył rabaty</p><div class="bedwrap ${moveOn ? 'uklada' : ''}">${bedSvg(b, true)}</div><p class="edge">przód rabaty</p><p class="soft mid">Wymiary ${metres(b.w)} × ${metres(b.h)} m, powierzchnia ${about(b)}. ${gridNote(b)}.</p></section>
+  ${s ? spotCard(b, s) : `<p class="say">${ss.length ? 'Dotknij rośliny, a zobaczysz odległości w centymetrach i poprawisz jej nazwę albo liczbę sztuk. Żeby ją przenieść, włącz „Przesuwaj rośliny”.' : 'Rabata jest pusta. Dodaj pierwszą roślinę albo namaluj je w widoku 3D.'}</p>`}
   ${bad ? '<p class="soft">Czerwone kółka nachodzą na siebie, bo rośliny stoją za blisko. Wiosenne cebule mogą rosnąć między bylinami.</p>' : ''}
   <div class="row"><a class="btn main" href="#/rabata/${esc(id)}/3d" data-act="see3d">Maluj w 3D</a><button data-act="putform">Dodaj roślinę</button><button data-act="snap" data-bed="${esc(id)}">${ico('aparat')}Zrób zdjęcie</button>${ss.length ? `<a class="btn" href="#/zakupy/${esc(id)}">Lista zakupów</a>` : ''}</div>
   ${ss.length ? `<a class="dopor" href="#/pory/${esc(id)}"><span><svg viewBox="0 0 64 64" aria-hidden="true"><path fill="#dcebd2" d="M0 0h32v32H0z"/><path fill="#f6e7b4" d="M32 0h32v32H32z"/><path fill="#b4cadb" d="M0 32h32v32H0z"/><path fill="#f3d3b3" d="M32 32h32v32H32z"/><path fill="#e6eef4" d="M0 57q16-4 32-1v8H0z"/><path fill="#c98a55" d="M32 56q16-3 32 1v7H32z"/><path fill="#eeb3bd" d="M31 7a23 23 0 0 0-22 24h22z"/><path fill="#6f8f52" d="M33 7a23 23 0 0 1 22 24H33z"/><path fill="#c8662f" d="M33 33h22c0 9-9 14-22 14z"/><path fill="none" stroke="#6b4a37" stroke-width="2" stroke-linecap="round" d="M31 46C24 45 17 42 11 35M22 43l-9 1M18 40l1-6M26 45l-1-9"/><path fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" d="M12 34.500q5 5 10 7M14 42.400l6-.7"/><path fill="#6b4a37" d="M30 26h4l1 31q-3 1.500-6 0z"/><circle cx="17" cy="22" r="2.6" fill="#fff"/><circle cx="24" cy="14" r="2.6" fill="#fff"/><circle cx="25" cy="25" r="2.6" fill="#fff"/><circle cx="17" cy="22" r="1" fill="#e0a83c"/><circle cx="24" cy="14" r="1" fill="#e0a83c"/><circle cx="25" cy="25" r="1" fill="#e0a83c"/><circle cx="40" cy="16" r="2.2" fill="#8fae6b"/><circle cx="47" cy="24" r="2.2" fill="#8fae6b"/><circle cx="39" cy="26" r="2.2" fill="#8fae6b"/><circle cx="40" cy="39" r="2.2" fill="#eba24e"/><circle cx="48" cy="37" r="2.2" fill="#eba24e"/><circle cx="44" cy="52" r="1.8" fill="#b0481f"/><circle cx="54" cy="54" r="1.8" fill="#b0481f"/><circle cx="6" cy="40" r="1.3" fill="#fff"/><circle cx="8" cy="51" r="1.3" fill="#fff"/><circle cx="21" cy="52" r="1.3" fill="#fff"/></svg></span><span><strong>Cztery pory</strong>Ta rabata wiosną, latem, jesienią i zimą</span></a>` : ''}
@@ -1073,8 +1085,10 @@ function plantHint(f, look) {
   const box = $('#kindhelp'), name = f.name.value, now = f.dataset.now, g = guess(name, now), old = items.get(f.dataset.id); if (f.dataset.hand) return;
   if (!look) { const want = g || now; if (f.species.value !== want) fillKind(f, want === now && old ? { ...old, id: now } : species(want), { group: 'bylina', color: '#c9568c', bloom: [] }); }
   const some = g && !look ? [] : g ? [species(g)] : likely(name).slice(0, 8), c = species(g);
-  box.innerHTML = c && !look ? `<p class="soft">Gatunek: <strong>${esc(c.name)}</strong>. Porady i prace dobiorą się same.</p>` : some.length ? `<p class="soft">Który to gatunek? Dzięki temu pojawią się porady i prace.</p><div class="chips">${some.map(x => `<button type="button" data-act="kindis" data-k="${x.id}">${esc(x.name)}</button>`).join('')}</div>` : plain(name).length > 3 && !now ? '<p class="soft">Tej nazwy nie ma w katalogu. Roślina zapisze się bez gotowych porad. Możesz niżej wybrać podobny gatunek.</p>' : '';
+  box.innerHTML = c && !look ? `<p class="soft">Gatunek: <strong>${esc(c.name)}</strong>. Porady i prace dobiorą się same.</p>` : some.length ? `<p class="soft">Który to gatunek? Dzięki temu pojawią się porady i prace.</p><div class="chips">${some.map(x => `<button type="button" data-act="kindis" data-k="${x.id}">${esc(x.name)}</button>`).join('')}</div>` : plain(name).length > 3 && !now ? '<p class="soft">Tej nazwy nie ma w katalogu. Roślina zapisze się bez gotowych porad. Podobny gatunek możesz wybrać w „Więcej szczegółów”.</p>' : '';
 }
+// Błąd w zwiniętej części formularza musi być widoczny.
+document.addEventListener('invalid', e => { const d = e.target.closest?.('details'); if (d) d.open = true; }, true);
 ACT.kindis = d => { const f = $('[data-form=plant]', dlg), c = species(d.k); f.dataset.hand = '1'; fillKind(f, c); $('#kindhelp').innerHTML = `<p class="soft">Gatunek: <strong>${esc(c.name)}</strong>. Porady i prace dobiorą się same.</p>`; };
 document.addEventListener('input', e => { const f = e.target.form; if (f?.dataset.form !== 'plant') return; const n = e.target.name; if (n === 'name') plantHint(f); else if (['group', 'color', 'm'].includes(n)) f.dataset['t' + n] = '1'; });
 async function rename(f, d, id) {
@@ -1230,16 +1244,20 @@ const setSpots = (b, spots) => save({ ...b, spots });
 function at(svg, e) { const q = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse()); return { x: q.x, y: q.y }; }
 function redraw(svg, b) { const all = spotsOf(b); for (const s of all) { const g = svg.querySelector(`[data-spot="${CSS.escape(s.id)}"]`); if (g) { g.setAttribute('transform', `translate(${s.x} ${s.y})`); g.classList.toggle('bad', !!clashes(b, s, all).length); } } const m = all.find(x => x.id === pick), o = svg.querySelector('.odl'); if (o) o.innerHTML = m ? gapLines(b, m, +svg.dataset.u) : ''; }
 document.addEventListener('pointerdown', e => {
-  const g = e.target.closest?.('[data-spot]'), svg = g?.closest('[data-bed]'); if (!svg || drag || e.button) return;
+  const g = e.target.closest?.('[data-spot]'), svg = g?.closest('[data-bed]'); if (!svg || !moveOn || drag || e.button) return;
   const b = structuredClone(items.get(svg.dataset.bed)), s = b.spots.find(x => x.id === g.dataset.spot), p = at(svg, e);
   drag = { svg, b, s, dx: s.x - p.x, dy: s.y - p.y, x0: e.clientX, y0: e.clientY, id: e.pointerId, moved: false }; pick = s.id; if (seek) { seek = false; svg.classList.remove('miga'); svg.querySelectorAll('.blady, .ten').forEach(x => x.classList.remove('blady', 'ten')); }
   svg.querySelectorAll('.sp.on').forEach(x => x.classList.remove('on')); g.classList.add('on'); redraw(svg, b); svg.setPointerCapture(e.pointerId); e.preventDefault();
 });
+// Bez włączonego przesuwania palec przewija plan, a dotknięcie tylko wybiera roślinę.
+document.addEventListener('click', e => { const g = e.target.closest?.('[data-bed] [data-spot]'); if (!g || moveOn) return; pick = g.dataset.spot; seek = false; render(); });
 document.addEventListener('pointermove', e => {
   if (!drag || e.pointerId !== drag.id) return; if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 5) return;
   drag.moved = true; const p = at(drag.svg, e); Object.assign(drag.s, keep(drag.b, p.x + drag.dx, p.y + drag.dy, Math.min(sizeOf(drag.s) / 2, 15))); redraw(drag.svg, drag.b);
 });
-function drop(e) { if (!drag || e.pointerId !== drag.id) return; const d = drag; drag = null; (e.type === 'pointerup' && d.moved ? setSpots(items.get(d.b.id), d.b.spots) : Promise.resolve()).catch(fail).finally(() => render()); }
+function drop(e) { if (!drag || e.pointerId !== drag.id) return; const d = drag; drag = null; if (e.type !== 'pointerup' || !d.moved) return render();
+  const id = d.b.id, old = items.get(id).spots.find(x => x.id === d.s.id);
+  setSpots(items.get(id), d.b.spots).then(() => toast('Przesunięto roślinę', async () => { const b = items.get(id); if (!b || b.deleted) return; await setSpots(b, b.spots.map(x => x.id === old.id ? { ...x, x: old.x, y: old.y } : x)); render(); toast('Roślina wróciła na miejsce'); })).catch(fail).finally(() => render()); }
 document.addEventListener('pointerup', drop); document.addEventListener('pointercancel', drop);
 document.addEventListener('keydown', e => {
   const svg = e.target.closest?.('[data-bed]'), d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!svg || !d || !pick) return;
@@ -1386,6 +1404,7 @@ Object.assign(ACT, {
   sheet: d => sheetGo(+d.d), sheetnote: d => noteForm(d.k),
   walkto: d => walkTo(+d.i), walkgo: d => walkTo(+d.i), walkstep: d => walkTo(Math.max(0, walk.i + +d.d)),
   wheel: d => wheelTo(mod12(wheelM + +d.d)), wheelshow: () => { planTab = 'kwiaty'; bloomPlace = ''; wheelM = 0; },
+  arrange: () => { moveOn = !moveOn; render(); $('[data-act=arrange]')?.focus({ preventScroll: true }); },
   ptab: d => { planTab = d.k; render(); $(`[data-act=ptab][data-k="${d.k}"]`).focus(); }, bed: d => bedForm(d.id), putform: putForm, rename: renameForm,
   put: d => { const c = species(d.k); return addSpot(newSpot(d.id ? items.get(d.id) : { species: c.id })); },
   pick: d => { const ss = spotsOf(nowBed()).filter(s => keyOf(s) === d.k); if (!ss.some(s => s.id === pick)) pick = ss[0].id; showSpot(); }, spotnext: d => { const ss = twins(nowBed()); pick = ss[(ss.findIndex(s => s.id === pick) + Number(d.k) + ss.length) % ss.length].id; showSpot(); $(`[data-act=spotnext][data-k="${d.k}"]`)?.focus({ preventScroll: true }); },
@@ -1416,7 +1435,7 @@ function tilt(e) {
 document.addEventListener('pointermove', tilt, { passive: true }); document.addEventListener('pointerdown', tilt, { passive: true });
 document.addEventListener('pointercancel', flatten); document.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') flatten(); });
 document.documentElement.addEventListener('pointerleave', flatten);
-addEventListener('hashchange', () => { if (dlg.open) dlg.close(); filter = ''; tab = 'opieka'; part = ''; pick = ''; seek = false; drag = null; tagged = null; Ruch.go(() => render(true)).then(sync3d); });
+addEventListener('hashchange', () => { if (dlg.open) dlg.close(); filter = ''; tab = 'opieka'; part = ''; pick = ''; moveOn = false; seek = false; drag = null; tagged = null; Ruch.go(() => render(true)).then(sync3d); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && db && !dlg.open && !/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName)) { render(); weather(); } });
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (location.hash === '#/ustawienia') render(); });
 addEventListener('appinstalled', () => guard(true));
