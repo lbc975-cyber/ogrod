@@ -15,7 +15,7 @@ const Ruch = (() => {
     }
   }
   document.addEventListener('change', e => {
-    const t = e.target; if (t.id === 'ruchsw') { if (t.checked) localStorage.removeItem('ruch'); else localStorage.setItem('ruch', '0'); mark(); return; }
+    const t = e.target; if (t.id === 'ruchsw') { if (t.checked) localStorage.removeItem('ruch'); else localStorage.setItem('ruch', '0'); mark(); const s = t.closest('.poz')?.querySelector('summary small'); if (s) s.textContent = Ruch.state(); return; }
     const k = ['done', 'water', 'got'].find(k => t.dataset[k]); if (!k || !t.checked || !moving()) return; done = `[data-${k}="${CSS.escape(t.dataset[k])}"]`; const r = t.getBoundingClientRect(); burst(r.left + r.width / 2, r.top + r.height / 2);
   });
 
@@ -45,5 +45,5 @@ const Ruch = (() => {
     const t = document.startViewTransition(() => { named.splice(0).forEach(e => e.style.viewTransitionName = ''); draw(); name(into ? hero() : card(from)); });
     t.ready.catch(() => {}); t.finished.catch(() => {}).then(() => named.forEach(e => e.style.viewTransitionName = '')); return t.updateCallbackDone;
   }
-  return { flower, after, go, setting: () => `<div class="card"><h2>Animacje</h2><label class="tick"><input type="checkbox" id="ruchsw" ${localStorage.getItem('ruch') === '0' ? '' : 'checked'}><span>Rozkwitanie, wiatr na rabacie, pogoda i płynne przejścia</span></label>${calm.matches ? '<p class="soft">Teraz animacje są wyłączone, bo urządzenie ma włączone ograniczenie ruchu.</p>' : ''}</div>` };
+  return { flower, after, go, state: () => calm.matches || localStorage.getItem('ruch') === '0' ? 'Wyłączone' : 'Włączone', setting: () => `<label class="tick"><input type="checkbox" id="ruchsw" ${localStorage.getItem('ruch') === '0' ? '' : 'checked'}><span>Rozkwitanie, wiatr na rabacie, pogoda i płynne przejścia</span></label>${calm.matches ? '<p class="soft">Teraz animacje są wyłączone, bo urządzenie ma włączone ograniczenie ruchu.</p>' : ''}` };
 })();

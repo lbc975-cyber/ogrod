@@ -529,3 +529,13 @@ body:has(.uklad) .fab { display: none; }
 .wiecej > summary { font: 600 1rem/1.4 Roboto, "Segoe UI", system-ui, sans-serif; min-height: 48px; padding: 12px 0; color: var(--clay-deep); } .wiecej > div { display: grid; gap: 16px; padding-top: 6px; }
 .czyny { display: flex; gap: 10px; flex: none; } .czyny .x { min-height: 44px; padding: 6px 14px; border: var(--edge); border-radius: 99px; text-decoration: none; }
 @media (max-width: 819px) { .two.czesto { grid-template-columns: minmax(0, 1fr); } .mros .dlugie { display: inline-block; max-width: 100%; font-weight: inherit; } }
+
+/* Odkrywaj: rodzaje roślin. Pasek zostaje na górze przy przewijaniu. */
+.rodzaje { position: sticky; top: 0; z-index: 4; margin: 0 -18px; padding: 8px 0; background: var(--bg); } .rodzaje .rzad { position: relative; padding: 3px 18px; } .rodzaje button { min-height: 48px; padding: 0 18px; border-radius: 99px; border: var(--edge); background: var(--card); color: var(--ink); font-weight: 600; white-space: nowrap; } .rodzaje button[aria-pressed=true] { background: var(--leaf); border-color: var(--leaf); color: var(--card); }
+.nagl { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; margin-bottom: 8px; } .nagl button { background: none; border: 0; padding: 0 0 0 12px; min-height: 48px; color: var(--clay-deep); font-weight: 600; white-space: nowrap; }
+
+/* Ustawienia: lista ze stanem pod nazwą */
+.ustaw { display: grid; gap: 12px; width: 100%; max-width: 720px; justify-self: center; } .ustaw > div { background: var(--card); border: var(--edge); border-radius: 24px; overflow: hidden; }
+.poz + .poz { border-top: var(--edge); } .poz > summary { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 68px; padding: 10px 20px; list-style: none; font: inherit; } .poz > summary::-webkit-details-marker { display: none; } .poz > summary > span { min-width: 0; overflow-wrap: anywhere; } .poz > summary strong { display: block; font-weight: 600; } .poz > summary small { color: var(--soft); font-size: .92rem; }
+.poz > summary::after { content: ""; width: 10px; height: 10px; margin: -5px 5px 0 0; border: solid var(--clay); border-width: 0 2px 2px 0; transform: rotate(45deg); flex: none; } .poz[open] > summary::after { transform: rotate(-135deg); margin-top: 5px; } .poz > summary:focus-visible { outline-offset: -4px; border-radius: 22px; }
+.poz > div { padding: 4px 20px 20px; } .poz > div, .poz form, .poz .synchro { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; overflow-wrap: anywhere; } .poz ol { margin: 0; padding-left: 20px; font-size: .92rem; }

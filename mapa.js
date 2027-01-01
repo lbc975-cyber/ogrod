@@ -273,7 +273,7 @@ const Mapa = (() => {
   const act = {
     mapszyna: d => { const e = document.querySelector('.szyna'); e.scrollBy({ left: +d.k * (e.clientWidth + 8), behavior: moving() ? 'smooth' : 'auto' }); },
     mapshow: () => { planTab = 'mapa'; edit = false; }, mapgo: d => show(d.id), maptu: d => here(d.tu), mapnow: () => { turn(nowMonth()); document.querySelector('.pora h2')?.focus({ preventScroll: true }); },
-    mapmonth: () => { const on = !wheel; if (on) one = tu = ''; wheel = on; const m = map(); document.querySelector('.mdol').outerHTML = foot(m, places(m)); const b = document.querySelector('.mbar [data-act=mapmonth]'); b.setAttribute('aria-pressed', on); hydrate(document.querySelector('.mdol')); document.querySelectorAll('.mlab[data-id]').forEach(a => a.setAttribute('aria-pressed', false)); (on ? document.querySelector('[data-pora]') : b).focus({ preventScroll: true }); fly(home()); },
+    mapmonth: () => { const on = !wheel; if (on) one = tu = ''; wheel = on; const m = map(); document.querySelector('.mdol').outerHTML = foot(m, places(m)); const b = document.querySelector('.mbar [data-act=mapmonth]'); b.setAttribute('aria-pressed', on); hydrate(document.querySelector('.mdol')); document.querySelectorAll('.mlab[data-id]').forEach(a => a.setAttribute('aria-pressed', false)); press(); (on ? document.querySelector('[data-pora]') : b).focus({ preventScroll: true }); fly(home()); },
     mapnight: () => { night = !night; document.querySelector('[data-act=mapnight]').setAttribute('aria-pressed', night); stage(); }, mapall: () => show(''),
     mapjobs: () => ((one || tu) && document.querySelector(`.todo.mapa h3[data-place="${CSS.escape(one || tu)}"]`) || document.querySelector('.todo.mapa'))?.scrollIntoView({ block: 'start', behavior: moving() ? 'smooth' : 'auto' }),
     mapedit: () => { edit = !edit; sel = tu = ''; pen = null; past = []; render(); $('[data-act=mapedit]').focus({ preventScroll: true }); },
@@ -287,7 +287,7 @@ const Mapa = (() => {
     mapturn: async d => { await change(m => { const t = find(m, sel); if (!t) return false; if (t.pts) { const a = d.k * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); t.pts = t.pts.map(([x, y]) => [Math.round(x * c - y * s), Math.round(x * s + y * c)]); } else t.r = ((t.r || 0) + Number(d.k) + 360) % 360; }); $(`[data-act=mapturn][data-k="${d.k}"]`)?.focus({ preventScroll: true }); },
     mapcopy: () => change(m => { const t = find(m, sel); if (!t || m.things.length >= 300) return false; const n = bound(m, { ...structuredClone(t), id: uid(), x: t.x + 80, y: t.y + 80 }); m.things.push(n); sel = n.id; }),
     mapdrop: () => change(m => { m.things = m.things.filter(t => t.id !== sel); m.beds = m.beds.filter(t => t.id !== sel); sel = ''; }),
-    mapundo: () => queue = queue.then(async () => { const was = past.pop(); if (was) { sel = ''; await save(was); render(); } }), mappen: () => { pen = null; render(); },
+    mapundo: () => queue = queue.then(async () => { const was = past.pop(); if (was) { sel = ''; await save(was, was.demo); render(); } }), mappen: () => { pen = null; render(); },
   };
   const loose = m => plants().filter(p => p.group !== 'trawnik' && !m.things.some(t => t.plant === p.id) && !beds().some(b => b.spots.some(s => s.plant === p.id)));
   async function submit(f, d) {
@@ -345,7 +345,7 @@ const Mapa = (() => {
   async function demo() {
     if (map()) return; const by = n => plants().find(p => p.demo && p.species === n), b = beds()[0], T = (kind, x, y, w, h, more) => ({ id: uid(), kind, x, y, w, h, r: 0, ...more });
     await save({ id: 'mapa', type: 'map', demo: true, w: 1800, h: 2000, beds: b ? [{ id: b.id, x: 1230, y: 900, r: 0 }] : [], things: [T('dom', 720, 400, 1120, 640, { r: 180 }), T('taras', 1480, 500, 380, 420), T('pergola', 1480, 500, 360, 380), T('sciezka', 640, 1360, 110, 0, { pts: [[80, -650], [40, -420], [-70, -160], [-40, 120], [60, 340], [40, 640]] }), T('oczko', 1150, 1480, 340, 230), T('zywoplot', 900, 1945, 1700, 70), T('altana', 1540, 1700, 270, 270), T('lawka', 850, 1520, 150, 50), T('drzewo', 230, 1600, 400, 400), T('drzewo', 1690, 960, 90, 90, { m: 'kolumna' }), T('drzewo', 1690, 1090, 90, 90, { m: 'kolumna' }), T('drzewo', 1000, 1740, 260, 260, { m: 'klon' }),
-      ...[['lilak', 260, 1150], ['magnolia', 330, 860], ['klon-palmowy', 1580, 1290], ['wrzos', 500, 860], ['hortensja-bukietowa', 900, 1780], ['roza-rabatowa', 780, 880]].filter(x => by(x[0])).map(([s, x, y]) => T('roslina', x, y, 0, 0, { plant: by(s).id }))] });
+      ...[['lilak', 260, 1150], ['magnolia', 330, 860], ['klon-palmowy', 1580, 1290], ['wrzos', 500, 860], ['hortensja-bukietowa', 900, 1780], ['roza-rabatowa', 780, 880]].filter(x => by(x[0])).map(([s, x, y]) => T('roslina', x, y, 0, 0, { plant: by(s).id }))] }, true);
   }
   return { portrait, stops, route, ground, view, front, after, fresh, act, submit, clean, demo, is: () => !!map() };
 })();
