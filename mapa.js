@@ -146,6 +146,8 @@ const Mapa = (() => {
     if (!t) return fly(home()); const b = bedOf(t), o = outline(b), a = (t.r || 0) * Math.PI / 180, k = Math.max(1, Math.floor(o.length / 14)), pts = o.filter((_, i) => i % k === 0).map(p => { const x = p[0] - b.w / 2, y = p[1] - b.h / 2; return [t.x + x * Math.cos(a) - y * Math.sin(a), t.y + x * Math.sin(a) + y * Math.cos(a)]; }), [hi, lo] = bands(w), H = w.clientHeight;
     fly(Mapa3d.frame(pts, .85, (lo - hi) / 2 / H, .86, Math.max(.25, (H - hi - lo) / H * .9)));
   }
+  // Wejście na plan z menu, linku albo zakładki zaczyna od całego ogrodu. Karta ostatniej rabaty wraca tylko przyciskiem Wstecz.
+  document.addEventListener('click', e => { if (!e.target.closest?.('a[href="#/plan"], [data-act=ptab]')) return; const was = one || tu || wheel; one = tu = ''; shut(); homed = false; if (was && location.hash === '#/plan' && document.querySelector('.mscena')) show(''); }, true);
   // Numer przy pojedynczej roślinie otwiera jej nazwę i prace na dole mapy; widok ogrodu zostaje na miejscu.
   const press = () => document.querySelectorAll('.mlab[data-tu]').forEach(a => a.setAttribute('aria-pressed', a.dataset.tu === tu));
   function here(id) {

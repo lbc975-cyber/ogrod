@@ -25,6 +25,7 @@ main:focus { outline: none; }
 .top { position: relative; border-bottom: var(--edge); overflow-x: clip; padding: calc(14px + env(safe-area-inset-top)) max(20px, calc((100% - 1040px) / 2)) 18px; }
 .bar { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 14px; }
 .who { min-width: 0; display: grid; gap: 5px; justify-items: start; }
+.wer { font-size: .75rem; color: var(--soft); white-space: nowrap; } .top:has(.hero.full) .wer { color: #fff; text-shadow: 0 1px 4px #000a; }
 .brand { font-weight: 650; font-size: .82rem; letter-spacing: .13em; text-transform: uppercase; color: var(--clay-deep); text-decoration: none; overflow-wrap: anywhere; }
 .wx { color: var(--blue); background: var(--blue-soft); border: 1px solid #c6dce6; border-radius: 99px; font-size: .86rem; font-weight: 600; text-decoration: none; padding: 3px 12px; }
 .round { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: var(--card); border: var(--edge); color: var(--ink); text-decoration: none; flex: none; font-size: 1.8rem; line-height: 1; }
