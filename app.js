@@ -290,7 +290,7 @@ function dayCard(ps, jobs) {
   const pic = p.photo ? `<img data-photo="${esc(p.photo)}" alt="">` : engraving(p.species) ? `<img class="ryc" src="ryciny/${p.species}.jpg" alt="">` : model(p) || art(p.group, p.color);
   const row = t => t.water ? `<li><label><input type="checkbox" data-waterday ${t.done ? 'checked' : ''}><span class="${t.done ? 'done' : ''}"><strong>Podlej, jeśli ziemia jest sucha</strong>${esc(t.water.length > 2 ? `${t.water.length} ${plural(t.water.length, 'miejsce', 'miejsca', 'miejsc')}` : t.water.map(w => w.k).join(' i '))}</span></label></li>` : taskRow({ ...t, p: null, who: t.n > 2 ? species(t.p.species).name : t.who });
   return `<section class="dzien"><a class="okaz ${p.photo || engraving(p.species) ? '' : 'maly'}" href="#/roslina/${esc(p.id)}">${pic}<span class="podpis"><small>${!x ? 'W Twoim ogrodzie' : x.now ? 'Dziś kwitnie' : `Ogród odpoczywa. W ${ML[x.m]} zakwitnie`}</small><strong>${esc(p.name)}</strong>${p.place ? `<span>${esc(p.place)}</span>` : ''}</span></a>
-    <div class="nadzis"><p class="data">${h >= 18 || h < 4 ? 'Dobry wieczór' : 'Dzień dobry'}, dziś ${d.toLocaleDateString('pl', { weekday: 'long', day: 'numeric', month: 'long' })}</p>${alertCard()}<ul class="tasks">${jobs.map(row).join('')}</ul>${all ? '<p class="dosc">Na dziś wystarczy. Miłego dnia w ogrodzie!</p>' : ''}${walkButton()}</div></section>`;
+    <div class="nadzis"><p class="data">${h >= 18 || h < 4 ? 'Dobry wieczór' : 'Dzień dobry'}, dziś ${d.toLocaleDateString('pl', { weekday: 'long', day: 'numeric', month: 'long' })}</p>${alertCard()}${jobs.length ? `<h2 class="nadzis-ile">Na dziś <small>${all ? 'wszystko zrobione' : (n => `${plural(n, 'została', 'zostały', 'zostało')} ${n}`)(jobs.filter(t => !t.done).length)}</small></h2>` : ''}<ul class="tasks">${jobs.map(row).join('')}</ul>${all ? '<p class="dosc">Na dziś wystarczy. Miłego dnia w ogrodzie!</p>' : ''}${walkButton()}</div></section>`;
 }
 let moreOpen = false; document.addEventListener('toggle', e => { if (e.target.classList?.contains('reszta') && !e.target.classList.contains('tabela')) moreOpen = e.target.open; }, true);
 // ---------- spacer ----------
@@ -335,7 +335,7 @@ async function walkTick(k, on) {
   if (on) walk.tick = [...new Set([...walk.tick, id(cur)])]; else walk.tick = [...new Set([...walk.tick, ...(was ? same.map(id) : [])])].filter(x => x !== id(cur));
   walkSave(); if (on && same.every(s => walk.tick.includes(id(s)))) await save({ id: k, type: 'done' }); else if (!on && was) await save({ id: k, type: 'done', deleted: true });
 }
-function walkButton() { const l = walkStops(); walkNow(); const n = l.filter(walkLeft).length; return n < 2 ? '' : `<a class="btn main spacerem" href="#/spacer">${walk.tick.length ? 'Wróć na spacer' : 'Zacznij spacer'}: ${n} ${plural(n, 'miejsce', 'miejsca', 'miejsc')}</a>`; }
+function walkButton() { const l = walkStops(); walkNow(); const go = l.filter(walkLeft), n = go.length, off = go.filter(s => s.id.startsWith('m:')).length; return n < 2 ? '' : `<a class="btn main spacerem" href="#/spacer">${walk.tick.length ? 'Wróć na spacer' : 'Zacznij spacer'}<small>${n} ${plural(n, 'miejsce', 'miejsca', 'miejsc')}${off && off < n ? `, w tym ${off} poza mapą` : ''}</small></a>`; }
 
 function gardenCard() {
   const pic = Mapa.front(); if (Mapa.is() && !pic) return '';
@@ -353,7 +353,7 @@ function vToday() {
   const b = bloom(now), jobs = ps.length ? topJobs() : [], skip = jobs.map(t => t.key), more = ps.length ? [...tasksFor(now, yearOf(now)), ...general(now, yearOf(now))].filter(t => !skip.includes(t.key) && !isDone(t.key)).length : 0;
   return [garden('dzis'), `${ps.length ? dayCard(ps, jobs) : alertCard()}
   ${ps.length ? '' : empty('Zacznij od swoich roślin', 'Dodaj rośliny, które rosną w ogrodzie, a tutaj pojawią się prace właśnie dla nich.', '<button class="main" data-act="plant">Dodaj roślinę</button><button data-act="demo">Pokaż przykład</button>') + `<section><h2>Wybierz z rycin</h2><div class="strip">${CATALOG.filter(x => engraving(x.id)).map(card).join('')}</div></section>`}
-  ${ps.length && !more && !dryPlaces().length ? '' : ps.length ? `<details class="reszta" ${moreOpen ? 'open' : ''}><summary>Pozostałe prace <small>${more}</small></summary><div>${waterCard()}${jobsCard(now, skip)}</div></details>` : jobsCard(now)}${ps.length ? '<button class="dalej" data-act="when" data-k="dalej">Co czeka w kolejnych miesiącach</button>' : ''}${copyCard()}${ps.length ? gardenCard() : ''}${sunLine()}${ps.length ? `<section><div class="head"><h2>${b.length ? 'Teraz kwitnie' : 'W Twoim ogrodzie'}</h2><a class="btn small" href="#/plan" data-act="wheelshow">Koło roku</a></div>${stripOf(b.length ? b : ps)}</section>` : ''}`];
+  ${ps.length && !more && !dryPlaces().length ? '' : ps.length ? `<details class="reszta" ${moreOpen ? 'open' : ''}><summary>Pozostałe prace w ${ML[now]} <small>${more}</small></summary><div>${waterCard()}${jobsCard(now, skip)}</div></details>` : jobsCard(now)}${ps.length ? '<button class="dalej" data-act="when" data-k="dalej">Co czeka w kolejnych miesiącach</button>' : ''}${copyCard()}${ps.length ? gardenCard() : ''}${sunLine()}${ps.length ? `<section><div class="head"><h2>${b.length ? 'Teraz kwitnie' : 'W Twoim ogrodzie'}</h2><a class="btn small" href="#/plan" data-act="wheelshow">Koło roku</a></div>${stripOf(b.length ? b : ps)}</section>` : ''}`];
 }
 
 const plantCard = p => `<a class="kafel" href="#/roslina/${esc(p.id)}">${p.sick ? '<em class="sick">Wymaga uwagi</em>' : ''}${picture(p)}<span>${esc(p.name)}</span></a>`;
@@ -555,7 +555,7 @@ function render(focus) {
   const v = $('#view'), h = $('#title'), [head, body] = (V[r] || vToday)(); document.body.classList.toggle('hero-on', head.startsWith('<div class="hero')); h.innerHTML = head; v.innerHTML = body; hydrate(h); hydrate(v); if (side && $('.bedwrap')) $('.bedwrap').scrollLeft = side;
   // Dotknięta roślina ma się przesuwać, a nie przewijać stronę.
   $('[data-bed]')?.addEventListener('touchstart', e => { if (e.target.closest('[data-spot]')) e.preventDefault(); }, { passive: false });
-  document.body.classList.toggle('bed-on', r === 'rabata');
+  document.body.classList.toggle('bed-on', r === 'rabata'); document.body.classList.toggle('bez-plusa', ['zakupy', 'ustawienia', 'filmy'].includes(r));
   const on = { pory: 'plan', zielnik: 'dzis', spacer: 'dzis', rosliny: 'dzis', roslina: 'dzis', gatunek: 'odkrywaj', rabata: 'plan', zakupy: 'plan', album: 'dziennik', etykiety: 'dzis' }[r] || (V[r] ? r : 'dzis');
   document.querySelectorAll('[data-nav]').forEach(a => a.dataset.nav === on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   const now = new Date().getMonth() + 1, left = plants().length ? topJobs().filter(t => !t.done).length : 0, b = $('#left');
