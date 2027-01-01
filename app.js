@@ -186,7 +186,7 @@ async function weather() {
   try {
     const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${c.lat}&longitude=${c.lon}&current=temperature_2m,weather_code&daily=precipitation_sum,temperature_2m_min,temperature_2m_max&timezone=auto&forecast_days=2&past_days=31`, { signal: AbortSignal.timeout(8000) });
     if (!r.ok) return; const j = await r.json(); if (spot() !== key) return; /* w międzyczasie zmieniono miejscowość */ const D = j.daily, mm = D.precipitation_sum.map(x => x || 0), i = Math.max(0, D.time.indexOf(today())); let k = i - 1; while (k >= 0 && mm[k] + (mm[k - 1] || 0) < 10) k--; if (k > 0 && mm[k - 1] > mm[k]) k--;
-    wx = { key, at: Date.now(), day: today(), t: Math.round(j.current.temperature_2m), code: j.current.weather_code, rain: mm[i], next: mm[i + 1] || 0, min: Math.min(...D.temperature_2m_min.slice(i)), max: D.temperature_2m_max[i], from: D.time[0], soak: k >= 0 ? D.time[k] : '' };
+    wx = { key, at: Date.now(), day: today(), t: Math.round(j.current.temperature_2m), code: j.current.weather_code, rain: mm[i], next: mm[i + 1] || 0, min: Math.min(...D.temperature_2m_min.slice(i)), lows: D.temperature_2m_min.slice(i, i + 2), max: D.temperature_2m_max[i], from: D.time[0], soak: k >= 0 ? D.time[k] : '' };
     localStorage.setItem('pogoda', JSON.stringify(wx)); wxShow();
   } catch { /* bez internetu zostaje ostatnia pogoda */ }
 }
@@ -587,7 +587,7 @@ function vSettings() {
     installEvt && pos('instalacja', 'Instalacja', 'Dodaj do ekranu głównego', '<p>Dodaj aplikację do ekranu głównego, żeby otwierać ją jednym dotknięciem.</p><div><button class="main" data-act="install">Zainstaluj</button></div>'),
     demo && pos('przyklady', 'Przykładowy ogród', 'Rośliny dodane jako przykład', `<p>Usuniesz tylko to, co dodał przykład. Zostanie wszystko, co już zmieniono, także rośliny na zmienionych rabatach.</p><div class="row">${demoLeft().length ? '<button data-act="demo">Dołóż przykłady</button>' : ''}<button class="danger" data-act="undemo">Usuń przykładowe rośliny</button></div>`),
     pos('klucz', 'Rozpoznawanie roślin', plantKey() ? 'Włączone' : 'Wyłączone, potrzebny klucz', keyCard()),
-    pos('ryciny', 'Źródła rycin', 'Autorzy i licencje', `<p class="soft">Ryciny są w domenie publicznej lub bez znanych ograniczeń i pochodzą z Wikimedia Commons. Niektóre przedstawiają blisko spokrewniony gatunek. Pozostałe obrazki to modele 3D narysowane dla tej aplikacji.</p><ul>${Object.entries(RYCINY).map(([id, [who, year, url, kin]]) => `<li><a href="${esc(url)}" target="_blank" rel="noopener">${esc(species(id)?.name)}</a>: ${esc([who, year].filter(Boolean).join(', ') || 'autor nieopisany w źródle')}${kin ? ` (na rycinie ${esc(kin)})` : ''}</li>`).join('')}</ul>`)])].join('')];
+    pos('ryciny', 'Źródła rycin', 'Autorzy i licencje', `<p class="soft">Ryciny są w domenie publicznej lub bez znanych ograniczeń i pochodzą z Wikimedia Commons. Niektóre przedstawiają blisko spokrewniony gatunek. Pozostałe obrazki to modele 3D narysowane dla tej aplikacji.</p><ul>${Object.entries(RYCINY).map(([id, [who, year, url, kin]]) => `<li><a href="${esc(url)}" target="_blank" rel="noopener">${esc(species(id)?.name)}</a>: ${esc([who, year].filter(Boolean).join(', ') || 'autor nieopisany w źródle')}${kin ? ` (na rycinie ${esc(kin)})` : ''}</li>`).join('')}${Warzywa.sources()}</ul>`)])].join('')];
 }
 
 function render(focus) {
@@ -779,7 +779,7 @@ async function exportAll() {
 }
 // Kopia to plik z zewnątrz, więc każde pole sprawdzamy, zanim trafi do bazy.
 function clean(i) {
-  if (!i || typeof i.id !== 'string' || !['plant', 'entry', 'film', 'task', 'config', 'done', 'bed', 'map'].includes(i.type) || !Number.isFinite(i.updated)) return null;
+  if (!i || typeof i.id !== 'string' || !['plant', 'entry', 'film', 'task', 'config', 'done', 'bed', 'map', 'vbed', 'veg'].includes(i.type) || !Number.isFinite(i.updated)) return null;
   if (i.deleted) return { id: i.id, type: i.type, deleted: true, updated: i.updated };
   const o = { id: i.id, type: i.type, updated: i.updated };
   for (const k of ['name', 'place', 'planted', 'source', 'group', 'notes', 'photo', 'species', 'text', 'date', 'plant', 'video', 'title', 'author', 'note', 'watered', 'wateredPrev', 'dose', 'city']) if (typeof i[k] === 'string') o[k] = i[k];
@@ -787,6 +787,8 @@ function clean(i) {
   for (const k of ['hide', 'got', 'extra']) if (Array.isArray(i[k])) { const a = i[k].filter(x => typeof x === 'string').slice(0, 500); if (a.length) o[k] = a; }
   if (Array.isArray(i.photos)) o.photos = i.photos.filter(x => typeof x === 'string');
   for (const k of ['added', 'every', 'lat', 'lon']) if (Number.isFinite(i[k])) o[k] = i[k];
+  if (o.type === 'config' && Warzywa.FROST.includes(i.frost)) o.frost = i.frost;
+  if (o.type === 'vbed' || o.type === 'veg') { const v = Warzywa.clean(i); return v ? { id: o.id, type: o.type, updated: o.updated, ...v } : null; }
   if (i.quiet === true) o.quiet = true; if (Object.hasOwn(PROBLEMS, i.sick)) o.sick = i.sick; if (i.demo) o.demo = true;
   if (o.type === 'plant') { if (!o.name) return null; o.color = /^#[0-9a-f]{6}$/i.test(i.color) ? i.color : '#c9568c'; o.bloom ||= []; if (!GROUPS[o.group]) o.group = 'bylina'; }
   if (o.type === 'map') { const m = i.id === 'mapa' && Mapa.clean(i); return m ? Object.assign(o, m) : null; }
@@ -1036,9 +1038,10 @@ const gridNote = b => `Kratka ma ${b.w > 600 || b.h > 600 ? 100 : 50} cm`;
 const pieces = n => `${n} ${plural(n, 'sztuka', 'sztuki', 'sztuk')}`;
 
 function vPlan() {
-  const on = planTab || (Mapa.is() ? 'mapa' : 'rabaty'), top = seg('ptab', on, [['mapa', 'Mapa'], ['rabaty', 'Rabaty'], ['kwiaty', 'Kwitnienie']], 'Część planu');
+  const on = planTab || (Mapa.is() ? 'mapa' : 'rabaty'), top = seg('ptab', on, [['mapa', 'Mapa'], ['rabaty', 'Rabaty'], ['kwiaty', 'Kwitnienie'], ['warzywa', 'Warzywa']], 'Część planu');
   if (on === 'mapa') return [title('Plan ogrodu'), top + Mapa.view()];
   if (on === 'kwiaty') return [title('Plan ogrodu'), top + vBloom()];
+  if (on === 'warzywa') return [title('Plan ogrodu'), top + Warzywa.view()];
   const bs = beds();
   return [title('Plan ogrodu'), top + (bs.length ? `<div class="bedlist">${bs.map(b => { const n = spotsOf(b).reduce((a, s) => a + s.n, 0), bad = badCount(b); return `<a class="card bedcard" href="#/rabata/${esc(b.id)}"><div class="mini">${bedSvg(b)}</div><div><h2>${esc(b.name)}</h2><p class="soft">${metres(b.w)} × ${metres(b.h)} m, ${n ? pieces(n) : 'jeszcze pusta'}</p>${bad ? '<em class="warn">Część roślin jest za blisko</em>' : ''}</div></a>`; }).join('')}</div><div><button class="main" data-act="bed">Dodaj rabatę</button></div>`
     : empty('Narysuj pierwszą rabatę', 'Podaj jej wymiary i poukładaj rośliny palcem. Aplikacja pilnuje odległości z karty „Sadzenie”.', '<button class="main" data-act="bed">Dodaj rabatę</button>'))];
@@ -1407,7 +1410,7 @@ function bedForm(id) {
   <div class="two"><label class="f">Długość, m<input type="number" name="w" required min="0.5" max="30" step="any" value="${b.w / 100}"></label><label class="f">Szerokość, m<input type="number" name="h" required min="0.3" max="30" step="any" value="${b.h / 100}"></label></div>
   ${id ? '' : '<label class="tick"><input type="checkbox" name="fill" checked><span>Ułóż od razu rośliny, które mają wpisane to miejsce</span></label>'}${buttons('Zapisz rabatę')}</form>`); board();
 }
-Object.assign(ACT, Mapa.act); SUBMIT.mapa = Mapa.submit;
+Object.assign(ACT, Mapa.act); SUBMIT.mapa = Mapa.submit; Object.assign(ACT, Warzywa.act); Object.assign(SUBMIT, Warzywa.submit);
 SUBMIT.bed = async (f, d, id) => {
   const old = items.get(id) || {}, name = d.get('name').trim(), cm = k => Math.round(Number(d.get(k)) * 100), b = { ...old, id: id || uid(), type: 'bed', name, w: cm('w'), h: cm('h'), shape: d.get('shape'), edge: d.get('edge') || '', spots: [] };
   if (!name) throw new Error('Wpisz nazwę rabaty.'); let dx = 0, dy = 0; delete b.pts;
